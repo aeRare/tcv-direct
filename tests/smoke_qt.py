@@ -32,6 +32,20 @@ def main():
         raise RuntimeError('worker still busy')
     idle(); assert w.interface.currentData()=='wlp4s0'; w.channel.setEditText('36'); w.scan.click(); idle()
     assert '149' in w.summary.text() and w.channel.currentText()=='36'
+    w.timer.stop()
+    w.interface.showPopup()
+    QtTest.QTest.qWait(20)
+    assert w.interface.view().isVisible()
+    w.poll()
+    assert w.network.isEnabled(), 'background status must not disable the form'
+    QtTest.QTest.qWait(150)
+    assert w.interface.view().isVisible(), 'background status closed the open picker'
+    w.interface.hidePopup()
+    editor=w.channel.lineEdit(); editor.setFocus(); editor.setCursorPosition(1)
+    QtTest.QTest.qWait(20)
+    assert editor.hasFocus()
+    w.poll(); QtTest.QTest.qWait(150)
+    assert editor.hasFocus() and editor.cursorPosition()==1 and editor.text()=='36'
     w.password.setText('test-only-pass'); w.action.click(); idle()
     assert w.qr.isEnabled() and 'esperando' in w.statusBar().currentMessage()
     assert w.endpoint.text()=='Artemis: 10.77.77.1:48989'

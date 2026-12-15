@@ -9,7 +9,7 @@ from .theme import apply_medianoche
 
 class Job(C.QThread):
     result=C.Signal(object,object)
-    def __init__(self, fn): super().__init__(); self.fn=fn
+    def __init__(self, fn, parent): super().__init__(parent); self.fn=fn
     def run(self):
         try: self.result.emit(self.fn(),None)
         except Exception as exc: self.result.emit(None,str(exc))
@@ -18,7 +18,8 @@ class Window(W.QMainWindow):
     def __init__(self, host=None, client=None):
         super().__init__()
         self.host,self.client=host or LinuxHost(),client or BusClient()
-        self.current={}; self.job=None; self.key=''; self.active_key=''; self.active_ssid=''; self.qr_dialog=None
+        self.current={}; self.job=None; self.status_job=None; self.generation=0
+        self.active_key=''; self.active_ssid=''; self.qr_dialog=None
         self.setWindowTitle('TCV Direct'); self.resize(680,540)
         wrapper=W.QWidget(); self.setCentralWidget(wrapper)
         layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(24,20,24,18); layout.setSpacing(14)
@@ -47,17 +48,18 @@ class Window(W.QMainWindow):
         self.timer=C.QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(3500)
         self.update_buttons(); C.QTimer.singleShot(0,self.inventory)
 
-    def run(self, fn, callback, *, quiet=False):
+    def run(self, fn, callback):
         if self.job: return
-        job=Job(fn); self.job=job; self.update_buttons()
-        job.result.connect(lambda result,error: self.finished(job,callback,result,error,quiet))
+        self.generation+=1
+        job=Job(fn,self); self.job=job; self.update_buttons()
+        job.result.connect(lambda result,error: self.finished(callback,result,error))
         job.finished.connect(job.deleteLater); job.start()
 
-    def finished(self,job,callback,result,error,quiet):
+    def finished(self,callback,result,error):
         self.job=None
         if error:
             self.statusBar().showMessage(error)
-            if not quiet: self.summary.setText(error)
+            self.summary.setText(error)
         else: callback(result)
         self.update_buttons()
 
@@ -67,7 +69,28 @@ class Window(W.QMainWindow):
         self.action.setText('Detener' if active or 'ssid' in self.current else 'Activar')
         self.action.setEnabled(not self.job); self.qr.setEnabled(not self.job and active and bool(self.active_key))
 
-    def poll(self): self.run(self.client.status,self.display_status,quiet=True)
+    def poll(self):
+        if self.job or self.status_job:
+            return
+        generation=self.generation
+        job=Job(self.client.status,self); self.status_job=job
+        job.result.connect(lambda result,error: self.status_received(generation,result,error))
+        job.finished.connect(job.deleteLater); job.start()
+
+    def status_received(self,generation,result,error):
+        self.status_job=None
+        # Ignore results superseded by a user action, including Start and Stop.
+        if generation != self.generation or self.job:
+            return
+        if error:
+            self.statusBar().showMessage(error)
+        elif result == self.current and self.statusBar().currentMessage() in (
+                'Enlace desactivado', 'Red lista · esperando tablet', 'Tablet conectada al Wi‑Fi',
+                'Enlace incompleto · revisa DHCP y reglas', 'Sesión incompleta · pulsa Detener'):
+            return
+        else:
+            self.display_status(result)
+            self.update_buttons()
 
     def display_status(self,s):
         self.current=s
@@ -167,7 +190,8 @@ class Window(W.QMainWindow):
         dialog.exec(); self.qr_dialog=None
 
     def closeEvent(self,event):
-        if self.job and self.job.isRunning(): event.ignore(); return
+        if any(job.isRunning() for job in self.findChildren(Job)):
+            event.ignore(); return
         if self.current.get('active') and W.QMessageBox.question(self,'Enlace activo','Cerrar no detiene el hotspot. ¿Cerrar de todos modos?') != W.QMessageBox.StandardButton.Yes:
             event.ignore(); return
         event.accept()
