@@ -37,7 +37,7 @@ def main():
     QtTest.QTest.qWait(20)
     assert w.interface.view().isVisible()
     w.poll()
-    assert w.network.isEnabled(), 'background status must not disable the form'
+    assert w.interface.isEnabled(), 'background status must not disable the form'
     QtTest.QTest.qWait(150)
     assert w.interface.view().isVisible(), 'background status closed the open picker'
     w.interface.hidePopup()
@@ -46,12 +46,24 @@ def main():
     assert editor.hasFocus()
     w.poll(); QtTest.QTest.qWait(150)
     assert editor.hasFocus() and editor.cursorPosition()==1 and editor.text()=='36'
-    w.password.setText('test-only-pass'); w.action.click(); idle()
+    w.password.setText('test-only-pass')
+    w.reveal.click(); assert w.password.echoMode()==W.QLineEdit.EchoMode.Normal
+    w.reveal.click(); assert w.password.echoMode()==W.QLineEdit.EchoMode.Password
+    w.action.click(); idle()
     assert w.qr.isEnabled() and 'esperando' in w.statusBar().currentMessage()
     assert w.endpoint.text()=='Artemis: 10.77.77.1:48989'
+    assert w.password.echoMode()==W.QLineEdit.EchoMode.Password and w.password.isReadOnly()
+    w.reveal.click(); assert w.password.displayText()=='test-only-pass'
+    w.reveal.click()
+    assert not w.qr_image.isVisible()
+    w.qr.click(); assert w.qr_image.isVisible() and not w.qr_image.pixmap().isNull()
+    assert not w.findChildren(W.QDialog)
+    w.qr.click(); assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull()
+    w.qr.click()
     if target:=environ.get('TCV_SCREENSHOT'): assert w.grab().save(target)
     w.action.click(); idle(); assert w.action.text()=='Activar'
     assert not w.endpoint.text() and not w.qr.isEnabled()
+    assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull() and not w.password.text()
     w.close(); print('Qt Widgets: scan, select, activate, QR available, stop (network simulated)')
 
 if __name__=='__main__': main()

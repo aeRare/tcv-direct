@@ -19,7 +19,7 @@ class Window(W.QMainWindow):
         super().__init__()
         self.host,self.client=host or LinuxHost(),client or BusClient()
         self.current={}; self.job=None; self.status_job=None; self.generation=0
-        self.active_key=''; self.active_ssid=''; self.qr_dialog=None
+        self.active_key=''; self.active_ssid=''
         self.setWindowTitle('TCV Direct'); self.resize(680,540)
         wrapper=W.QWidget(); self.setCentralWidget(wrapper)
         layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(24,20,24,18); layout.setSpacing(14)
@@ -30,12 +30,19 @@ class Window(W.QMainWindow):
         self.interface=W.QComboBox(); self.ssid=W.QLineEdit('TCV-Direct'); self.password=W.QLineEdit(); self.password.setEchoMode(W.QLineEdit.EchoMode.Password)
         self.band=W.QComboBox(); self.width=W.QComboBox(); self.channel=W.QComboBox(); self.channel.setEditable(True)
         self.port=W.QComboBox(); self.port.setEditable(True); self.dhcp=W.QCheckBox('Asignar IP automáticamente'); self.dhcp.setChecked(True)
-        for label, widget in [('Adaptador',self.interface),('Nombre Wi‑Fi',self.ssid),('Contraseña',self.password),('Banda (GHz)',self.band),('Ancho (MHz)',self.width),('Canal',self.channel),('Sunshine / Apollo',self.port),('',self.dhcp)]: form.addRow(label,widget)
+        password_row=W.QWidget(); password_layout=W.QHBoxLayout(password_row); password_layout.setContentsMargins(0,0,0,0)
+        self.reveal=W.QPushButton('Mostrar'); self.reveal.setCheckable(True); self.reveal.setAccessibleName('Mostrar contraseña Wi-Fi')
+        self.reveal.toggled.connect(self.set_password_visibility)
+        password_layout.addWidget(self.password,1); password_layout.addWidget(self.reveal)
+        self.settings=(self.interface,self.ssid,self.band,self.width,self.channel,self.port,self.dhcp)
+        for label, widget in [('Adaptador',self.interface),('Nombre Wi‑Fi',self.ssid),('Contraseña',password_row),('Banda (GHz)',self.band),('Ancho (MHz)',self.width),('Canal',self.channel),('Sunshine / Apollo',self.port),('',self.dhcp)]: form.addRow(label,widget)
         body=W.QHBoxLayout(); body.addWidget(self.network,3)
         self.join=W.QGroupBox('Conecta la tablet'); join=W.QVBoxLayout(self.join)
         self.join_hint=W.QLabel('Activa el enlace para mostrar el QR y la dirección de Artemis.'); self.join_hint.setWordWrap(True); join.addWidget(self.join_hint)
         self.endpoint=W.QLabel(); self.endpoint.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse); join.addWidget(self.endpoint)
-        self.qr=W.QPushButton('Mostrar QR'); join.addWidget(self.qr); join.addStretch()
+        self.qr=W.QPushButton('Mostrar QR'); join.addWidget(self.qr)
+        self.qr_image=W.QLabel(); self.qr_image.setAlignment(C.Qt.AlignmentFlag.AlignCenter); self.qr_image.hide(); join.addWidget(self.qr_image)
+        self.qr_warning=W.QLabel('El QR contiene la contraseña. Muéstralo solo a quien quieras conectar.'); self.qr_warning.setWordWrap(True); self.qr_warning.hide(); join.addWidget(self.qr_warning); join.addStretch()
         body.addWidget(self.join,2); layout.addLayout(body)
         tools=W.QHBoxLayout(); self.scan=W.QPushButton('Buscar canales'); self.action=W.QPushButton('Activar'); self.action.setDefault(True); self.action.setObjectName('primary')
         tools.addWidget(self.scan); tools.addStretch(); tools.addWidget(self.action); layout.addLayout(tools)
@@ -65,7 +72,10 @@ class Window(W.QMainWindow):
 
     def update_buttons(self):
         active=bool(self.current.get('active'))
-        self.network.setEnabled(not self.job and not active); self.scan.setEnabled(not self.job and not active)
+        for field in self.settings: field.setEnabled(not self.job and not active)
+        self.password.setReadOnly(bool(self.job) or active)
+        self.reveal.setEnabled(not self.job and (not active or bool(self.active_key)))
+        self.scan.setEnabled(not self.job and not active)
         self.action.setText('Detener' if active or 'ssid' in self.current else 'Activar')
         self.action.setEnabled(not self.job); self.qr.setEnabled(not self.job and active and bool(self.active_key))
 
@@ -95,12 +105,17 @@ class Window(W.QMainWindow):
     def display_status(self,s):
         self.current=s
         if not s.get('active'):
+            if self.active_key:
+                self.reveal.setChecked(False); self.password.clear()
             self.active_key=''; self.active_ssid=''
             self.endpoint.clear(); self.join_hint.setText('Activa el enlace para mostrar el QR y la dirección de Artemis.')
-            if self.qr_dialog: self.qr_dialog.close()
+            self.hide_qr()
             self.statusBar().showMessage('Enlace desactivado' if 'ssid' not in s else 'Sesión incompleta · pulsa Detener')
             return
-        if self.active_ssid!=s.get('ssid'): self.active_key=''
+        if self.active_ssid!=s.get('ssid'):
+            if self.active_key:
+                self.reveal.setChecked(False); self.password.clear()
+            self.active_key=''; self.hide_qr()
         ready=s.get('rules_present')==s.get('rules_expected') and (not s.get('dhcp') or s.get('dhcp_running'))
         state=('Tablet conectada al Wi‑Fi' if s.get('stations') else 'Red lista · esperando tablet') if ready else 'Enlace incompleto · revisa DHCP y reglas'
         self.statusBar().showMessage(state)
@@ -170,24 +185,32 @@ class Window(W.QMainWindow):
             req=Request(self.interface.currentData() or '',self.ssid.text(),self.band.currentText(),int(self.channel.currentText()),int(self.width.currentText()),port,self.dhcp.isChecked()); req.validate()
         except (ValueError,TypeError) as exc: self.summary.setText(f'Revisa adaptador, canal y puerto: {exc}'); return
         secret=self.password.text()
-        def started(s): self.active_key=secret; self.active_ssid=s.get('ssid'); self.password.clear(); self.display_status(s)
+        self.reveal.setChecked(False)
+        def started(s): self.active_key=secret; self.active_ssid=s.get('ssid'); self.display_status(s)
         self.statusBar().showMessage('Activando…'); self.run(lambda:self.client.start(req,secret),started)
 
     def stopped(self,s): self.display_status(s); self.summary.setText('El enlace se detuvo. Puedes volver a activarlo.')
 
+    def set_password_visibility(self, visible):
+        self.password.setEchoMode(W.QLineEdit.EchoMode.Normal if visible else W.QLineEdit.EchoMode.Password)
+        self.reveal.setText('Ocultar' if visible else 'Mostrar')
+        self.reveal.setAccessibleName(('Ocultar' if visible else 'Mostrar')+' contraseña Wi-Fi')
+
+    def hide_qr(self):
+        self.qr_image.clear(); self.qr_image.hide(); self.qr_warning.hide(); self.qr.setText('Mostrar QR')
+
     def show_qr(self):
+        if self.qr_image.isVisible():
+            self.hide_qr(); return
         try: rows=matrix(self.current['ssid'],self.active_key)
         except (ValueError,RuntimeError,KeyError) as exc: self.summary.setText(str(exc)); return
-        dialog=W.QDialog(self); self.qr_dialog=dialog; dialog.setWindowTitle('Conectar la tablet'); col=W.QVBoxLayout(dialog)
-        col.addWidget(W.QLabel('Escanea el QR Wi‑Fi. El código contiene la contraseña.'))
-        scale=max(4,300//len(rows)); image=G.QImage(scale*len(rows),scale*len(rows),G.QImage.Format.Format_RGB32); image.fill(C.Qt.GlobalColor.white)
+        scale=max(4,220//len(rows)); image=G.QImage(scale*len(rows),scale*len(rows),G.QImage.Format.Format_RGB32); image.fill(C.Qt.GlobalColor.white)
         painter=G.QPainter(image)
         for y,row in enumerate(rows):
             for x,cell in enumerate(row):
                 if cell: painter.fillRect(x*scale,y*scale,scale,scale,C.Qt.GlobalColor.black)
-        painter.end(); label=W.QLabel(); label.setPixmap(G.QPixmap.fromImage(image)); label.setAlignment(C.Qt.AlignmentFlag.AlignCenter); col.addWidget(label)
-        col.addWidget(W.QLabel(f"Artemis: {self.current.get('artemis','')}\n"+('IP automática · no escribas una IP en Android.' if self.current.get('dhcp') else f"IP estática: {self.current.get('client_ip')}")))
-        dialog.exec(); self.qr_dialog=None
+        painter.end(); self.qr_image.setPixmap(G.QPixmap.fromImage(image)); self.qr_image.show()
+        self.qr_warning.show(); self.qr.setText('Ocultar QR')
 
     def closeEvent(self,event):
         if any(job.isRunning() for job in self.findChildren(Job)):
