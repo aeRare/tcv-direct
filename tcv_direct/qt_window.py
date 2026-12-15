@@ -20,6 +20,7 @@ class Window(W.QMainWindow):
         self.host,self.client=host or LinuxHost(),client or BusClient()
         self.current={}; self.job=None; self.status_job=None; self.generation=0
         self.active_key=''; self.active_ssid=''
+        self.tray=None; self.exiting=False
         self.setWindowTitle('TCV Direct'); self.resize(680,540)
         wrapper=W.QWidget(); self.setCentralWidget(wrapper)
         layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(24,20,24,18); layout.setSpacing(14)
@@ -52,6 +53,7 @@ class Window(W.QMainWindow):
         self.statusBar().showMessage('Consultando estado…')
         self.scan.clicked.connect(lambda: self.inventory(True)); self.action.clicked.connect(self.toggle); self.qr.clicked.connect(self.show_qr)
         self.interface.currentIndexChanged.connect(lambda _: self.capabilities()); self.band.currentIndexChanged.connect(lambda _: self.widths()); self.width.currentIndexChanged.connect(lambda _: self.channels())
+        self.setup_tray()
         self.timer=C.QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(3500)
         self.update_buttons(); C.QTimer.singleShot(0,self.inventory)
 
@@ -78,6 +80,10 @@ class Window(W.QMainWindow):
         self.scan.setEnabled(not self.job and not active)
         self.action.setText('Detener' if active or 'ssid' in self.current else 'Activar')
         self.action.setEnabled(not self.job); self.qr.setEnabled(not self.job and active and bool(self.active_key))
+        if self.tray:
+            self.tray_stop.setEnabled(not self.job and (active or 'ssid' in self.current))
+            self.tray_exit.setEnabled(not self.job)
+            self.tray.setToolTip('TCV Direct · '+('enlace activo' if active else 'enlace desactivado'))
 
     def poll(self):
         if self.job or self.status_job:
@@ -212,7 +218,74 @@ class Window(W.QMainWindow):
         painter.end(); self.qr_image.setPixmap(G.QPixmap.fromImage(image)); self.qr_image.show()
         self.qr_warning.show(); self.qr.setText('Ocultar QR')
 
+    def tray_available(self):
+        return W.QSystemTrayIcon.isSystemTrayAvailable()
+
+    def setup_tray(self):
+        if not self.tray_available():
+            return
+        icon=G.QIcon.fromTheme('org.tcv.Direct1',G.QIcon('/usr/share/icons/hicolor/scalable/apps/org.tcv.Direct1.svg'))
+        if icon.isNull():
+            icon=self.style().standardIcon(W.QStyle.StandardPixmap.SP_ComputerIcon)
+        self.setWindowIcon(icon)
+        self.tray=W.QSystemTrayIcon(icon,self)
+        menu=W.QMenu(self)
+        self.tray_open=menu.addAction('Abrir TCV Direct',self.open_window)
+        self.tray_stop=menu.addAction('Detener enlace',self.toggle)
+        menu.addSeparator()
+        self.tray_exit=menu.addAction('Salir de TCV Direct',self.exit_from_tray)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self.tray_activated)
+        self.tray.show()
+
+    def tray_activated(self,reason):
+        if reason in (W.QSystemTrayIcon.ActivationReason.Trigger,W.QSystemTrayIcon.ActivationReason.DoubleClick):
+            self.open_window()
+
+    def open_window(self):
+        self.showNormal(); self.raise_(); self.activateWindow()
+
+    def hide_to_tray(self):
+        self.reveal.setChecked(False); self.hide_qr(); self.hide()
+
+    def changeEvent(self,event):
+        super().changeEvent(event)
+        if (event.type()==C.QEvent.Type.WindowStateChange and self.isMinimized()
+                and self.tray and self.tray_available()):
+            C.QTimer.singleShot(0,self.hide_if_minimized)
+
+    def hide_if_minimized(self):
+        if self.isMinimized() and self.tray and self.tray_available():
+            self.hide_to_tray()
+
+    def exit_from_tray(self):
+        if self.job:
+            return
+        if self.current.get('active') or 'ssid' in self.current:
+            self.open_window()
+            if W.QMessageBox.question(self,'Salir de TCV Direct','¿Detener el enlace y salir?') != W.QMessageBox.StandardButton.Yes:
+                return
+            def stopped_and_exit(result):
+                self.stopped(result); self.complete_exit()
+            self.run(self.client.stop,stopped_and_exit)
+        else:
+            self.complete_exit()
+
+    def complete_exit(self):
+        self.exiting=True; self.timer.stop()
+        if self.tray: self.tray.hide()
+        self.hide_to_tray(); self.password.clear(); self.active_key=''
+        self.finish_when_idle()
+
+    def finish_when_idle(self):
+        if any(job.isRunning() for job in self.findChildren(Job)):
+            C.QTimer.singleShot(25,self.finish_when_idle); return
+        self.close()
+        W.QApplication.instance().quit()
+
     def closeEvent(self,event):
+        if not self.exiting and self.tray and self.tray_available():
+            event.ignore(); self.hide_to_tray(); return
         if any(job.isRunning() for job in self.findChildren(Job)):
             event.ignore(); return
         if self.current.get('active') and W.QMessageBox.question(self,'Enlace activo','Cerrar no detiene el hotspot. ¿Cerrar de todos modos?') != W.QMessageBox.StandardButton.Yes:

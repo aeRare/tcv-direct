@@ -1,5 +1,6 @@
 """Offscreen smoke for Qt; the network is simulated, widgets are native."""
 from os import environ
+from unittest.mock import patch
 from PySide6 import QtWidgets as W, QtTest
 from tcv_direct.qt_window import Window
 from tcv_direct.theme import apply_medianoche
@@ -20,11 +21,14 @@ class Client:
     def start(self,r,secret): assert r.channel==36; self.active=True; return self.status()
     def stop(self): self.active=False; return self.status()
 
+class TrayWindow(Window):
+    def tray_available(self): return True  # Offscreen Qt has no desktop tray host.
+
 def main():
     app=W.QApplication([])
     apply_medianoche(app)
     assert app.palette().window().color().name()=='#161d2c'
-    w=Window(Radio(),Client()); w.show()
+    w=TrayWindow(Radio(),Client()); w.show()
     def idle():
         for _ in range(80):
             QtTest.QTest.qWait(25)
@@ -64,6 +68,18 @@ def main():
     w.action.click(); idle(); assert w.action.text()=='Activar'
     assert not w.endpoint.text() and not w.qr.isEnabled()
     assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull() and not w.password.text()
-    w.close(); print('Qt Widgets: scan, select, activate, QR available, stop (network simulated)')
+    assert w.tray is not None
+    w.showMinimized(); QtTest.QTest.qWait(30); assert not w.isVisible()
+    w.tray_open.trigger(); assert w.isVisible() and not w.isMinimized()
+    w.close(); assert not w.isVisible() and w.tray.isVisible()
+    w.tray_open.trigger(); assert w.isVisible()
+    w.password.setText('test-only-pass'); w.action.click(); idle()
+    assert w.tray_stop.isEnabled()
+    with patch.object(W.QMessageBox,'question',return_value=W.QMessageBox.StandardButton.No):
+        w.tray_exit.trigger(); assert w.client.active and w.isVisible()
+    with patch.object(W.QMessageBox,'question',return_value=W.QMessageBox.StandardButton.Yes):
+        w.tray_exit.trigger(); idle()
+    assert not w.client.active and not w.isVisible() and not w.tray.isVisible()
+    print('Qt Widgets: scan, activate, QR, stop, minimize/X to tray, reopen and exit (network and tray availability simulated)')
 
 if __name__=='__main__': main()

@@ -5,7 +5,7 @@ Candidata privada. No es un lanzamiento público ni un paquete firmado. El RPM s
 **En MEI**, con el RPM descargado en `~/Downloads`:
 
 ```bash
-sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.4.alpha.noarch.rpm
+sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.5.alpha.noarch.rpm
 sudo tcv-direct-enroll aerare 47989 48989
 ```
 
@@ -14,6 +14,8 @@ El segundo comando fija la cuenta y los puertos base que pueden usarse; reemplaz
 **En MEI**, diagnóstico sin elevar: `tcv-direct status`. Si no puedes detener desde la cuenta autorizada, root puede usar `sudo tcv-direct stop` como recuperación. Una vez detenido, `sudo dnf remove tcv-direct` quita el paquete; conserva `/etc/tcv-direct/operators.json` para permitir restauración. Eliminar esa autorización, si el administrador lo decide, es una acción separada. No eliminar archivos de `/run/tcv-direct` para forzar el cierre; el registro indica qué retirar.
 
 Servicio activado por D-Bus/sistema, estado privado en `/run/tcv-direct`, NetworkManager para el AP, DHCP y reglas solo para la sesión. La app usa Qt 6 Widgets; las otras variantes de `design/ventanas.html` son maquetas, no otros frontends implementados. La entrega no habilita un demonio DHCP global ni abre un socket de red para el control.
+
+Si el escritorio ofrece bandeja, minimizar o cerrar con la X oculta la ventana sin detener el enlace. El icono permite abrir, detener el enlace o salir. Salir con un enlace activo pide confirmación y lo detiene primero. La app no se añade al arranque de la sesión gráfica; sin bandeja conserva el cierre normal.
 
 ## Construcción reproducible
 
