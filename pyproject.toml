@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tcv-direct"
-version = "0.1.0a5"
+version = "0.2.0a1"
 description = "Focused NetworkManager frontend for direct local streaming"
 requires-python = ">=3.10"
 dependencies = ["qrcode==8.2"]
 
 [project.scripts]
 tcv-direct = "tcv_direct.__main__:main"
-tcv-direct-desktop = "tcv_direct.desktop:main"
+tcv-direct-desktop = "tcv_direct.qt_window:main"
 
 [tool.setuptools.packages.find]
 include = ["tcv_direct*"]

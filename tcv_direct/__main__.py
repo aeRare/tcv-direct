@@ -7,7 +7,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from .core import Engine, Request
+from .core import Request
+from .client import BusClient
 from .linux import LinuxHost
 
 
@@ -28,19 +29,13 @@ def main(argv=None):
             child.add_argument('--port', type=int, help='puerto base de la instancia Sunshine')
             child.add_argument('--dhcp', action='store_true', default=None, help='asigna IP local a una tablet sin compartir Internet')
     args = parser.parse_args(argv)
-    host = LinuxHost(firewall_admin=True)
-    state = Path(os.environ.get('XDG_STATE_HOME', Path.home()/'.local/state'))/'tcv-direct/session.json'
-    engine = Engine(host, state)
+    host = LinuxHost()
+    engine = BusClient()
     try:
-        if os.geteuid() == 0:
-            raise ValueError('Ejecuta tcv-direct como usuario normal; solo firewalld usa sudo')
         if args.command == 'status':
             result = engine.status()
         elif args.command == 'stop':
-            if engine.read():
-                subprocess.run(['sudo','-v'],check=True)
-            engine.stop()
-            result = {'active':False}
+            result = engine.stop()
         elif args.command == 'scan':
             if not args.interface:
                 raise ValueError('Indica --interface')
@@ -68,11 +63,11 @@ def main(argv=None):
                 settings['channel'] = candidates[0].channel
             req = Request(**settings)
             req.validate()
-            host.check_start(req)
+
             if not sys.stdin.isatty():
                 raise ValueError('Usa una terminal interactiva para ingresar la clave')
             secret = getpass.getpass('Clave WPA2 temporal: ')
-            subprocess.run(['sudo','-v'],check=True)
+
             result = engine.start(req, secret)
         if args.json:
             print(json.dumps(result,ensure_ascii=False))

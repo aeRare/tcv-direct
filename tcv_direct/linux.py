@@ -105,7 +105,7 @@ class LinuxHost:
         if req.dhcp:
             self.system_binary('dnsmasq')
             self.system_binary('nft')
-            if not self.firewall_admin:
+            if not self.firewall_admin and os.geteuid() != 0:
                 self.system_binary('pkexec')
             for field in ('interfaces','sources'):
                 values = re.search(r'^\s*'+field+r':[ \t]*(.*)$',zone,re.M)
@@ -121,7 +121,8 @@ class LinuxHost:
         raise ValueError(f'Falta {name}; instala el paquete del sistema antes de activar IP automática')
 
     def admin(self, executable, *args, input=None, check=True):
-        prefix = (self.system_binary('sudo'),'-n') if self.firewall_admin else (self.system_binary('pkexec'),)
+        prefix = (() if os.geteuid()==0 else
+                  (self.system_binary('sudo'),'-n') if self.firewall_admin else (self.system_binary('pkexec'),))
         return self.run(*prefix,self.system_binary(executable),*args,input=input,check=check)
 
     def isolate(self, req, uuid):

@@ -1,0 +1,38 @@
+"""Offscreen smoke for Qt; the network is simulated, widgets are native."""
+from os import environ
+from PySide6 import QtWidgets as W, QtTest
+from tcv_direct.qt_window import Window
+from tcv_direct.discovery import Listener
+from tcv_direct.radio import Candidate
+
+class Radio:
+    def adapters(self): return [('wlp4s0','MediaTek RZ608',True,True)]
+    def streaming_hosts(self): return [Listener('sunshine',1,48989)]
+    def radio_options(self,iface): return {'5':(20,40,80),'2.4':(20,)},59,0
+    def survey(self,*args):
+        return 2,[Candidate(149,(149,153,157,161),0,0,(149,153,157,161)),Candidate(36,(36,40,44,48),0.8,2,(36,40,44,48))]
+
+class Client:
+    active=False
+    def status(self):
+        return dict(active=True,ssid='TCV-Direct',interface='wlp4s0',channel=36,width_mhz=80,dhcp=True,dhcp_running=True,stations=0,rules_present=5,rules_expected=5,artemis='10.77.77.1:48989') if self.active else {'active':False}
+    def start(self,r,secret): assert r.channel==36; self.active=True; return self.status()
+    def stop(self): self.active=False; return self.status()
+
+def main():
+    app=W.QApplication([])
+    w=Window(Radio(),Client()); w.show()
+    def idle():
+        for _ in range(80):
+            QtTest.QTest.qWait(25)
+            if not w.job: return
+        raise RuntimeError('worker still busy')
+    idle(); assert w.interface.currentData()=='wlp4s0'; w.channel.setEditText('36'); w.scan.click(); idle()
+    assert '149' in w.summary.text() and w.channel.currentText()=='36'
+    w.password.setText('test-only-pass'); w.action.click(); idle()
+    assert w.qr.isEnabled() and 'esperando' in w.statusBar().currentMessage()
+    if target:=environ.get('TCV_SCREENSHOT'): assert w.grab().save(target)
+    w.action.click(); idle(); assert w.action.text()=='Activar'
+    w.close(); print('Qt Widgets: scan, select, activate, QR available, stop (network simulated)')
+
+if __name__=='__main__': main()

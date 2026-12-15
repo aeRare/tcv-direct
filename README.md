@@ -1,4 +1,6 @@
-# TCV Direct — 0.1.0a5
+# TCV Direct — candidata nativa 0.2.0
+
+La instalación nativa y el desarrollo de esta rama se documentan en [INSTALL.md](INSTALL.md). El resto de este archivo describe el piloto anterior (0.1.0a5), no la instalación recomendada. Para candidatos visuales, abre [design/ventanas.html](design/ventanas.html).
 
 Candidato local, no publicado. La CLI y la ventana experimental llaman al mismo `Engine` (`core.py`); selección de canales (`radio.py`), integración Linux (`linux.py`) y argumentos (`__main__.py`) son capas separadas. No sustituye NetworkManager ni modifica Sunshine. Sin servicio propio.
 

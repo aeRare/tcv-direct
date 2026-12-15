@@ -1,0 +1,168 @@
+"""Single-window Qt Widgets client. All writes go to the system service."""
+import sys
+from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
+from .client import BusClient
+from .core import Request
+from .linux import LinuxHost
+from .wifi_qr import matrix
+
+class Job(C.QThread):
+    result=C.Signal(object,object)
+    def __init__(self, fn): super().__init__(); self.fn=fn
+    def run(self):
+        try: self.result.emit(self.fn(),None)
+        except Exception as exc: self.result.emit(None,str(exc))
+
+class Window(W.QMainWindow):
+    def __init__(self, host=None, client=None):
+        super().__init__()
+        self.host,self.client=host or LinuxHost(),client or BusClient()
+        self.current={}; self.job=None; self.key=''; self.active_key=''; self.active_ssid=''; self.qr_dialog=None
+        self.setWindowTitle('TCV Direct'); self.resize(680,540)
+        wrapper=W.QWidget(); self.setCentralWidget(wrapper)
+        layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(24,20,24,18); layout.setSpacing(14)
+        heading=W.QLabel('TCV Direct'); font=heading.font(); font.setPointSize(font.pointSize()+9); font.setBold(True); heading.setFont(font)
+        layout.addWidget(heading); layout.addWidget(W.QLabel('Conecta tu tablet directamente a este PC, sin compartir Internet.'))
+        self.network=W.QGroupBox('Conexión'); form=W.QFormLayout(self.network)
+        self.interface=W.QComboBox(); self.ssid=W.QLineEdit('TCV-Direct'); self.password=W.QLineEdit(); self.password.setEchoMode(W.QLineEdit.EchoMode.Password)
+        self.band=W.QComboBox(); self.width=W.QComboBox(); self.channel=W.QComboBox(); self.channel.setEditable(True)
+        self.port=W.QComboBox(); self.port.setEditable(True); self.dhcp=W.QCheckBox('Asignar IP automáticamente'); self.dhcp.setChecked(True)
+        for label, widget in [('Adaptador',self.interface),('Nombre Wi‑Fi',self.ssid),('Contraseña',self.password),('Banda (GHz)',self.band),('Ancho (MHz)',self.width),('Canal',self.channel),('Sunshine / Apollo',self.port),('',self.dhcp)]: form.addRow(label,widget)
+        layout.addWidget(self.network)
+        tools=W.QHBoxLayout(); self.scan=W.QPushButton('Buscar canales'); self.qr=W.QPushButton('Mostrar QR'); self.action=W.QPushButton('Activar'); self.action.setDefault(True)
+        tools.addWidget(self.scan); tools.addStretch(); tools.addWidget(self.qr); tools.addWidget(self.action); layout.addLayout(tools)
+        self.summary=W.QLabel('Buscando adaptadores…'); self.summary.setWordWrap(True); self.summary.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse); layout.addWidget(self.summary)
+        self.details=W.QPlainTextEdit(); self.details.setReadOnly(True); self.details.setMaximumHeight(92); self.details.hide(); layout.addWidget(self.details)
+        self.more=W.QCheckBox('Detalles del escaneo'); self.more.toggled.connect(self.details.setVisible); layout.addWidget(self.more); layout.addStretch()
+        self.statusBar().showMessage('Consultando estado…')
+        self.scan.clicked.connect(lambda: self.inventory(True)); self.action.clicked.connect(self.toggle); self.qr.clicked.connect(self.show_qr)
+        self.interface.currentIndexChanged.connect(lambda _: self.capabilities()); self.band.currentIndexChanged.connect(lambda _: self.widths()); self.width.currentIndexChanged.connect(lambda _: self.channels())
+        self.timer=C.QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(3500)
+        self.update_buttons(); C.QTimer.singleShot(0,self.inventory)
+
+    def run(self, fn, callback, *, quiet=False):
+        if self.job: return
+        job=Job(fn); self.job=job; self.update_buttons()
+        job.result.connect(lambda result,error: self.finished(job,callback,result,error,quiet))
+        job.finished.connect(job.deleteLater); job.start()
+
+    def finished(self,job,callback,result,error,quiet):
+        self.job=None
+        if error:
+            self.statusBar().showMessage(error)
+            if not quiet: self.summary.setText(error)
+        else: callback(result)
+        self.update_buttons()
+
+    def update_buttons(self):
+        active=bool(self.current.get('active'))
+        self.network.setEnabled(not self.job and not active); self.scan.setEnabled(not self.job and not active)
+        self.action.setText('Detener' if active or 'ssid' in self.current else 'Activar')
+        self.action.setEnabled(not self.job); self.qr.setEnabled(not self.job and active and bool(self.active_key))
+
+    def poll(self): self.run(self.client.status,self.display_status,quiet=True)
+
+    def display_status(self,s):
+        self.current=s
+        if not s.get('active'):
+            self.active_key=''; self.active_ssid=''
+            if self.qr_dialog: self.qr_dialog.close()
+            self.statusBar().showMessage('Enlace desactivado' if 'ssid' not in s else 'Sesión incompleta · pulsa Detener')
+            return
+        if self.active_ssid!=s.get('ssid'): self.active_key=''
+        ready=s.get('rules_present')==s.get('rules_expected') and (not s.get('dhcp') or s.get('dhcp_running'))
+        state=('Tablet conectada al Wi‑Fi' if s.get('stations') else 'Red lista · esperando tablet') if ready else 'Enlace incompleto · revisa DHCP y reglas'
+        self.statusBar().showMessage(state)
+        self.summary.setText(f"{s.get('ssid','')} · canal {s.get('channel')} · {s.get('width_mhz')} MHz\nArtemis: {s.get('artemis','')} · IP {'automática' if s.get('dhcp') else s.get('client_ip','manual')}")
+
+    def inventory(self, scan=False):
+        old=self.interface.currentData(); band=self.band.currentText(); width=self.width.currentText(); port=self.port.currentText()
+        def fetch():
+            devices=self.host.adapters(); listeners=self.host.streaming_hosts()
+            iface=old if any(row[0]==old and row[2] for row in devices) else next((row[0] for row in devices if row[2] and row[3]),None)
+            radio=self.host.radio_options(iface) if iface else ({},0,0)
+            rows=None
+            if scan and iface:
+                opts=radio[0]; b=band if band in opts and opts[band] else next((k for k in ('5','2.4') if opts.get(k)),'')
+                if b:
+                    w=int(width) if width.isdecimal() and int(width) in opts[b] else opts[b][-1]
+                    rows=self.host.survey(iface,b,w)[1]
+            return devices,listeners,iface,radio,rows
+        def loaded(data):
+            devices,listeners,iface,radio,rows=data
+            self.interface.blockSignals(True); self.interface.clear()
+            for dev,product,ap,idle in devices:
+                self.interface.addItem(f'{product} ({dev}) · '+('Libre' if ap and idle else 'En uso' if ap else 'Sin AP'),dev)
+            self.interface.setCurrentIndex(self.interface.findData(iface)); self.interface.blockSignals(False)
+            selected_port=self.port.currentData() if self.port.currentData() else (int(port) if port.isdecimal() else None)
+            self.port.clear()
+            for item in listeners: self.port.addItem(f'{item.program.title()} · {item.port}',item.port)
+            i=self.port.findData(selected_port)
+            if i>=0: self.port.setCurrentIndex(i)
+            elif port.isdecimal(): self.port.setEditText(port)
+            elif len(listeners)!=1: self.port.setCurrentIndex(-1)
+            self.set_radio(radio)
+            if rows is not None: self.show_scan(rows)
+            if not scan: self.poll()
+        self.run(fetch,loaded)
+
+    def capabilities(self):
+        dev=self.interface.currentData()
+        if dev: self.run(lambda:self.host.radio_options(dev),self.set_radio)
+
+    def set_radio(self, radio):
+        self.options,six,usable=radio; old=self.band.currentText(); self.band.blockSignals(True); self.band.clear()
+        self.band.addItems([b for b in ('5','2.4') if self.options.get(b)]); self.band.setCurrentText(old); self.band.blockSignals(False)
+        self.widths(); self.summary.setText(f'Elige un canal o pulsa Buscar canales. 6 GHz: {six} frecuencias reportadas; aún no activable.')
+
+    def widths(self):
+        old=self.width.currentText(); opts=getattr(self,'options',{}).get(self.band.currentText(),()); self.width.blockSignals(True); self.width.clear()
+        self.width.addItems([str(w) for w in reversed(opts)]); self.width.setCurrentText(old); self.width.blockSignals(False); self.channels()
+
+    def channels(self):
+        old=self.channel.currentText(); self.channel.clear(); self.channel.setEditText(old)
+
+    def show_scan(self,rows):
+        old=self.channel.currentText(); self.channel.clear(); self.channel.addItems(list(dict.fromkeys(str(n) for row in rows for n in row.primaries))); self.channel.setEditText(old)
+        reason=f'Recomendado: canal {rows[0].channel} · menor solapamiento estimado. No mide ocupación.' if rows and any(r.visible for r in rows) else 'Sin recomendación por señales; elige un canal disponible.'
+        self.summary.setText(reason); self.details.setPlainText('\n'.join(f'Bloque {", ".join(map(str,r.block))} · primarios {", ".join(map(str,r.primaries))} · índice {r.score:.3f}' for r in rows))
+
+    def toggle(self):
+        if self.current.get('active') or 'ssid' in self.current:
+            self.statusBar().showMessage('Deteniendo…'); self.run(self.client.stop,self.stopped); return
+        try:
+            text=self.port.currentText(); idx=self.port.findText(text); port=self.port.itemData(idx) if idx>=0 else int(text)
+            req=Request(self.interface.currentData() or '',self.ssid.text(),self.band.currentText(),int(self.channel.currentText()),int(self.width.currentText()),port,self.dhcp.isChecked()); req.validate()
+        except (ValueError,TypeError) as exc: self.summary.setText(f'Revisa adaptador, canal y puerto: {exc}'); return
+        secret=self.password.text()
+        def started(s): self.active_key=secret; self.active_ssid=s.get('ssid'); self.password.clear(); self.display_status(s)
+        self.statusBar().showMessage('Activando…'); self.run(lambda:self.client.start(req,secret),started)
+
+    def stopped(self,s): self.display_status(s); self.summary.setText('El enlace se detuvo. Puedes volver a activarlo.')
+
+    def show_qr(self):
+        try: rows=matrix(self.current['ssid'],self.active_key)
+        except (ValueError,RuntimeError,KeyError) as exc: self.summary.setText(str(exc)); return
+        dialog=W.QDialog(self); self.qr_dialog=dialog; dialog.setWindowTitle('Conectar la tablet'); col=W.QVBoxLayout(dialog)
+        col.addWidget(W.QLabel('Escanea el QR Wi‑Fi. El código contiene la contraseña.'))
+        scale=max(4,300//len(rows)); image=G.QImage(scale*len(rows),scale*len(rows),G.QImage.Format.Format_RGB32); image.fill(C.Qt.GlobalColor.white)
+        painter=G.QPainter(image)
+        for y,row in enumerate(rows):
+            for x,cell in enumerate(row):
+                if cell: painter.fillRect(x*scale,y*scale,scale,scale,C.Qt.GlobalColor.black)
+        painter.end(); label=W.QLabel(); label.setPixmap(G.QPixmap.fromImage(image)); label.setAlignment(C.Qt.AlignmentFlag.AlignCenter); col.addWidget(label)
+        col.addWidget(W.QLabel(f"Artemis: {self.current.get('artemis','')}\n"+('IP automática · no escribas una IP en Android.' if self.current.get('dhcp') else f"IP estática: {self.current.get('client_ip')}")))
+        dialog.exec(); self.qr_dialog=None
+
+    def closeEvent(self,event):
+        if self.job and self.job.isRunning(): event.ignore(); return
+        if self.current.get('active') and W.QMessageBox.question(self,'Enlace activo','Cerrar no detiene el hotspot. ¿Cerrar de todos modos?') != W.QMessageBox.StandardButton.Yes:
+            event.ignore(); return
+        event.accept()
+
+def main():
+    import os
+    if os.geteuid()==0: raise SystemExit('La ventana debe abrirse como usuario normal.')
+    app=W.QApplication(sys.argv); window=Window(); window.show(); return app.exec()
+
+if __name__=='__main__': raise SystemExit(main())

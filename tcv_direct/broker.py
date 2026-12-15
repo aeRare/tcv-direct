@@ -1,0 +1,52 @@
+"""Narrow authorization boundary for the installed service."""
+from pathlib import Path
+from .core import Request
+
+FIELDS = dict(interface=str,name=str,band=str,channel=int,width=int,port=int,dhcp=bool)
+
+def decode_request(data):
+    if type(data) is not dict or data.keys() != FIELDS.keys() or any(type(data[k]) is not t for k,t in FIELDS.items()):
+        raise ValueError('Opciones de enlace inválidas')
+    req = Request(**data)
+    req.validate()
+    return req
+
+class Broker:
+    def __init__(self, engine, owner: Path, authorized, port_allowed):
+        self.engine, self.owner = engine, owner
+        self.authorized, self.port_allowed = authorized, port_allowed
+
+    def check(self, uid):
+        if uid != 0 and not self.authorized(uid):
+            raise PermissionError('Cuenta no autorizada para TCV Direct')
+        if self.engine.read() and uid != 0:
+            owner = self.owner.read_text().strip() if self.owner.exists() else ''
+            if owner != str(uid):
+                raise PermissionError('Solo el titular de la sesión o root puede controlarla')
+
+    def start(self, uid, data, secret):
+        self.check(uid)
+        if self.engine.read():
+            raise ValueError('Ya hay una sesión TCV Direct')
+        req = decode_request(data)
+        if not self.port_allowed(req.port):
+            raise PermissionError('El puerto no corresponde a un candidato Sunshine/Apollo local en escucha')
+        if type(secret) is not str or not 8 <= len(secret) <= 63:
+            raise ValueError('Ingresa una clave WPA2 de 8–63 caracteres')
+        self.owner.write_text(str(uid))
+        try:
+            self.engine.start(req,secret)
+            return self.engine.status()
+        finally:
+            if not self.engine.read():
+                self.owner.unlink(missing_ok=True)
+
+    def status(self, uid):
+        self.check(uid)
+        return self.engine.status()
+
+    def stop(self, uid):
+        self.check(uid)
+        self.engine.stop()
+        self.owner.unlink(missing_ok=True)
+        return {'active':False}
