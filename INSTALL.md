@@ -5,7 +5,7 @@ Candidata privada. No es un lanzamiento público ni un paquete firmado. El RPM s
 **En MEI**, con el RPM descargado en `~/Downloads`:
 
 ```bash
-sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.5.alpha.noarch.rpm
+sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.6.alpha.noarch.rpm
 sudo tcv-direct-enroll aerare 47989 48989
 ```
 
@@ -15,7 +15,9 @@ El segundo comando fija la cuenta y los puertos base que pueden usarse; reemplaz
 
 Servicio activado por D-Bus/sistema, estado privado en `/run/tcv-direct`, NetworkManager para el AP, DHCP y reglas solo para la sesión. La app usa Qt 6 Widgets; las otras variantes de `design/ventanas.html` son maquetas, no otros frontends implementados. La entrega no habilita un demonio DHCP global ni abre un socket de red para el control.
 
-Si el escritorio ofrece bandeja, minimizar o cerrar con la X oculta la ventana sin detener el enlace. El icono permite abrir, detener el enlace o salir. Salir con un enlace activo pide confirmación y lo detiene primero. La app no se añade al arranque de la sesión gráfica; sin bandeja conserva el cierre normal.
+Si el escritorio ofrece bandeja, minimizar o cerrar con la X oculta la ventana sin detener el enlace. El icono permite activar, desactivar, mostrar estado, seleccionar un perfil, abrir o salir. Salir con un enlace activo pide confirmación y lo detiene primero. La app no se añade al arranque de la sesión gráfica; sin bandeja conserva el cierre normal.
+
+Configura el enlace y pulsa **Guardar como perfil…**. La ventana y la bandeja seleccionan los mismos perfiles que `tcv-direct start --profile NOMBRE`. Se guardan en `$XDG_CONFIG_HOME/tcv-direct/profiles.json` (por defecto `~/.config/tcv-direct/profiles.json`), sin contraseña. Seleccionar un perfil solo rellena la configuración; si falta la clave al activar desde la bandeja, se abre la ventana para ingresarla. No se cambia de perfil durante un enlace activo.
 
 ## Construcción reproducible
 

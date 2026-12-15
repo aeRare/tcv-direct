@@ -9,6 +9,7 @@ import sys
 
 from .core import Request
 from .client import BusClient
+from .profiles import load as load_profiles
 from .linux import LinuxHost
 
 
@@ -47,8 +48,7 @@ def main(argv=None):
         else:
             settings = {}
             if args.profile:
-                config = Path(os.environ.get('XDG_CONFIG_HOME', Path.home()/'.config'))/'tcv-direct/profiles.json'
-                settings.update(json.loads(config.read_text())[args.profile])
+                settings.update(load_profiles()[args.profile])
             for key in ('interface','name','band','channel','width','port','dhcp'):
                 if getattr(args,key) is not None:
                     settings[key] = getattr(args,key)

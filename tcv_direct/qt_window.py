@@ -6,6 +6,7 @@ from .core import Request
 from .linux import LinuxHost
 from .wifi_qr import matrix
 from .theme import apply_medianoche
+from . import profiles
 
 class Job(C.QThread):
     result=C.Signal(object,object)
@@ -21,12 +22,19 @@ class Window(W.QMainWindow):
         self.current={}; self.job=None; self.status_job=None; self.generation=0
         self.active_key=''; self.active_ssid=''
         self.tray=None; self.exiting=False
+        self.saved_profiles={}
         self.setWindowTitle('TCV Direct'); self.resize(680,540)
         wrapper=W.QWidget(); self.setCentralWidget(wrapper)
         layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(24,20,24,18); layout.setSpacing(14)
         heading=W.QLabel('TCV Direct'); font=heading.font(); font.setPointSize(font.pointSize()+9); font.setBold(True); heading.setFont(font)
         layout.addWidget(heading)
         subtitle=W.QLabel('Conecta tu tablet directamente a este PC, sin compartir Internet.'); subtitle.setObjectName('subtitle'); layout.addWidget(subtitle)
+        profile_row=W.QHBoxLayout(); profile_row.addWidget(W.QLabel('Perfil'))
+        self.profile=W.QComboBox(); profile_row.addWidget(self.profile,1)
+        self.save_profile=W.QPushButton('Guardar como perfil…'); profile_row.addWidget(self.save_profile)
+        layout.addLayout(profile_row)
+        self.profile.activated.connect(lambda _: self.select_profile(self.profile.currentData()))
+        self.save_profile.clicked.connect(self.save_current_profile)
         self.network=W.QGroupBox('Conexión'); form=W.QFormLayout(self.network)
         self.interface=W.QComboBox(); self.ssid=W.QLineEdit('TCV-Direct'); self.password=W.QLineEdit(); self.password.setEchoMode(W.QLineEdit.EchoMode.Password)
         self.band=W.QComboBox(); self.width=W.QComboBox(); self.channel=W.QComboBox(); self.channel.setEditable(True)
@@ -54,6 +62,8 @@ class Window(W.QMainWindow):
         self.scan.clicked.connect(lambda: self.inventory(True)); self.action.clicked.connect(self.toggle); self.qr.clicked.connect(self.show_qr)
         self.interface.currentIndexChanged.connect(lambda _: self.capabilities()); self.band.currentIndexChanged.connect(lambda _: self.widths()); self.width.currentIndexChanged.connect(lambda _: self.channels())
         self.setup_tray()
+        try: self.refresh_profiles(profiles.load())
+        except (ValueError,OSError) as exc: self.summary.setText(str(exc))
         self.timer=C.QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(3500)
         self.update_buttons(); C.QTimer.singleShot(0,self.inventory)
 
@@ -78,10 +88,14 @@ class Window(W.QMainWindow):
         self.password.setReadOnly(bool(self.job) or active)
         self.reveal.setEnabled(not self.job and (not active or bool(self.active_key)))
         self.scan.setEnabled(not self.job and not active)
+        self.profile.setEnabled(not self.job and not active)
+        self.save_profile.setEnabled(not self.job and not active)
         self.action.setText('Detener' if active or 'ssid' in self.current else 'Activar')
         self.action.setEnabled(not self.job); self.qr.setEnabled(not self.job and active and bool(self.active_key))
         if self.tray:
+            self.tray_start.setEnabled(not self.job and not active and 'ssid' not in self.current)
             self.tray_stop.setEnabled(not self.job and (active or 'ssid' in self.current))
+            self.tray_profiles.setEnabled(not self.job and not active)
             self.tray_exit.setEnabled(not self.job)
             self.tray.setToolTip('TCV Direct · '+('enlace activo' if active else 'enlace desactivado'))
 
@@ -183,14 +197,22 @@ class Window(W.QMainWindow):
         reason=f'Recomendado: canal {rows[0].channel} · menor solapamiento estimado. No mide ocupación.' if rows and any(r.visible for r in rows) else 'Sin recomendación por señales; elige un canal disponible.'
         self.summary.setText(reason); self.details.setPlainText('\n'.join(f'Bloque {", ".join(map(str,r.block))} · primarios {", ".join(map(str,r.primaries))} · índice {r.score:.3f}' for r in rows))
 
+    def request_from_form(self):
+        text=self.port.currentText(); idx=self.port.findText(text); port=self.port.itemData(idx) if idx>=0 else int(text)
+        req=Request(self.interface.currentData() or '',self.ssid.text(),self.band.currentText(),int(self.channel.currentText()),int(self.width.currentText()),port,self.dhcp.isChecked()); req.validate()
+        return req
+
     def toggle(self):
         if self.current.get('active') or 'ssid' in self.current:
             self.statusBar().showMessage('Deteniendo…'); self.run(self.client.stop,self.stopped); return
         try:
-            text=self.port.currentText(); idx=self.port.findText(text); port=self.port.itemData(idx) if idx>=0 else int(text)
-            req=Request(self.interface.currentData() or '',self.ssid.text(),self.band.currentText(),int(self.channel.currentText()),int(self.width.currentText()),port,self.dhcp.isChecked()); req.validate()
-        except (ValueError,TypeError) as exc: self.summary.setText(f'Revisa adaptador, canal y puerto: {exc}'); return
+            req=self.request_from_form()
+        except (ValueError,TypeError) as exc:
+            if not self.isVisible(): self.open_window()
+            self.summary.setText(f'Revisa adaptador, canal y puerto: {exc}'); return
         secret=self.password.text()
+        if not secret:
+            self.open_window(); self.password.setFocus(); self.summary.setText('Ingresa la contraseña Wi‑Fi y pulsa Activar.'); return
         self.reveal.setChecked(False)
         def started(s): self.active_key=secret; self.active_ssid=s.get('ssid'); self.display_status(s)
         self.statusBar().showMessage('Activando…'); self.run(lambda:self.client.start(req,secret),started)
@@ -230,8 +252,12 @@ class Window(W.QMainWindow):
         self.setWindowIcon(icon)
         self.tray=W.QSystemTrayIcon(icon,self)
         menu=W.QMenu(self)
+        self.tray_start=menu.addAction('Activar enlace',self.toggle)
+        self.tray_stop=menu.addAction('Desactivar enlace',self.toggle)
+        self.tray_status=menu.addAction('Mostrar estado',self.show_from_tray)
+        self.tray_profiles=menu.addMenu('Seleccionar perfil'); self.tray_profiles.menuAction().setVisible(False)
+        menu.addSeparator()
         self.tray_open=menu.addAction('Abrir TCV Direct',self.open_window)
-        self.tray_stop=menu.addAction('Detener enlace',self.toggle)
         menu.addSeparator()
         self.tray_exit=menu.addAction('Salir de TCV Direct',self.exit_from_tray)
         self.tray.setContextMenu(menu)
@@ -244,6 +270,58 @@ class Window(W.QMainWindow):
 
     def open_window(self):
         self.showNormal(); self.raise_(); self.activateWindow()
+
+    def show_from_tray(self):
+        self.open_window(); self.poll()
+
+    def refresh_profiles(self, data, selected=None):
+        self.saved_profiles=data
+        self.profile.clear(); self.profile.addItem('Configuración manual',None)
+        if self.tray:
+            self.tray_profiles.clear(); self.tray_profiles.menuAction().setVisible(bool(data))
+        for label in sorted(data,key=str.casefold):
+            self.profile.addItem(label,label)
+            if self.tray:
+                action=self.tray_profiles.addAction(label)
+                action.setCheckable(True); action.setChecked(label==selected)
+                action.triggered.connect(lambda _checked,name=label: self.select_profile(name))
+        self.profile.setCurrentIndex(max(0,self.profile.findData(selected)))
+
+    def select_profile(self,label):
+        if not label:
+            self.refresh_profiles(self.saved_profiles); return
+        try:
+            settings=dict(self.saved_profiles[label]); settings.setdefault('band','5'); settings.setdefault('width',20 if settings['band']=='2.4' else 80)
+            settings.setdefault('name','TCV-Direct'); settings.setdefault('dhcp',False)
+            req=Request(**settings); req.validate()
+            index=self.interface.findData(req.interface)
+            if index<0: raise ValueError(f'Adaptador no disponible: {req.interface}')
+        except (ValueError,TypeError,KeyError) as exc:
+            self.refresh_profiles(self.saved_profiles); self.open_window(); self.summary.setText(f'No se pudo cargar el perfil: {exc}'); return
+        def apply(radio):
+            if req.width not in radio[0].get(req.band,()):
+                self.refresh_profiles(self.saved_profiles); self.open_window(); self.summary.setText('La radio no anuncia el ancho guardado.'); return
+            self.interface.blockSignals(True); self.interface.setCurrentIndex(index); self.interface.blockSignals(False)
+            self.set_radio(radio); self.band.setCurrentText(req.band); self.width.setCurrentText(str(req.width)); self.channel.setEditText(str(req.channel))
+            port_index=self.port.findData(req.port)
+            if port_index>=0: self.port.setCurrentIndex(port_index)
+            else: self.port.setEditText(str(req.port))
+            self.ssid.setText(req.name); self.dhcp.setChecked(req.dhcp)
+            self.reveal.setChecked(False); self.password.clear(); self.refresh_profiles(self.saved_profiles,label)
+            self.summary.setText(f'Perfil seleccionado: {label}. No se ha activado el enlace.')
+        self.run(lambda:self.host.radio_options(req.interface),apply)
+
+    def save_current_profile(self):
+        try: req=self.request_from_form()
+        except (ValueError,TypeError) as exc: self.summary.setText(str(exc)); return
+        label,ok=W.QInputDialog.getText(self,'Guardar perfil','Nombre del perfil:',text=self.profile.currentData() or '')
+        if not ok: return
+        label=label.strip()
+        if label in self.saved_profiles and W.QMessageBox.question(self,'Guardar perfil','¿Reemplazar el perfil existente?') != W.QMessageBox.StandardButton.Yes:
+            return
+        try: self.refresh_profiles(profiles.put(label,req),label)
+        except (ValueError,OSError) as exc: self.summary.setText(str(exc)); return
+        self.summary.setText(f'Perfil guardado: {label}. La contraseña no se guardó.')
 
     def hide_to_tray(self):
         self.reveal.setChecked(False); self.hide_qr(); self.hide()

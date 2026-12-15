@@ -1,5 +1,6 @@
 """Offscreen smoke for Qt; the network is simulated, widgets are native."""
 from os import environ
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from PySide6 import QtWidgets as W, QtTest
 from tcv_direct.qt_window import Window
@@ -25,6 +26,10 @@ class TrayWindow(Window):
     def tray_available(self): return True  # Offscreen Qt has no desktop tray host.
 
 def main():
+    with TemporaryDirectory() as config, patch.dict(environ,{'XDG_CONFIG_HOME':config}):
+        check_window()
+
+def check_window():
     app=W.QApplication([])
     apply_medianoche(app)
     assert app.palette().window().color().name()=='#161d2c'
@@ -68,12 +73,24 @@ def main():
     w.action.click(); idle(); assert w.action.text()=='Activar'
     assert not w.endpoint.text() and not w.qr.isEnabled()
     assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull() and not w.password.text()
+    from tcv_direct.profiles import profile_path
+    assert not w.tray_profiles.menuAction().isVisible()
+    w.password.setText('test-only-pass')
+    with patch.object(W.QInputDialog,'getText',return_value=('Oficina',True)):
+        w.save_profile.click()
+    assert w.profile.currentData()=='Oficina' and w.tray_profiles.menuAction().isVisible()
+    assert 'test-only-pass' not in profile_path().read_text()
+    w.channel.setEditText('149')
+    w.tray_profiles.actions()[0].trigger(); idle()
+    assert w.channel.currentText()=='36' and not w.password.text() and not w.client.active
+    w.close(); w.tray_start.trigger()
+    assert w.isVisible() and not w.client.active and 'contraseña' in w.summary.text()
     assert w.tray is not None
     w.showMinimized(); QtTest.QTest.qWait(30); assert not w.isVisible()
     w.tray_open.trigger(); assert w.isVisible() and not w.isMinimized()
     w.close(); assert not w.isVisible() and w.tray.isVisible()
     w.tray_open.trigger(); assert w.isVisible()
-    w.password.setText('test-only-pass'); w.action.click(); idle()
+    w.password.setText('test-only-pass'); w.tray_start.trigger(); idle()
     assert w.tray_stop.isEnabled()
     with patch.object(W.QMessageBox,'question',return_value=W.QMessageBox.StandardButton.No):
         w.tray_exit.trigger(); assert w.client.active and w.isVisible()
