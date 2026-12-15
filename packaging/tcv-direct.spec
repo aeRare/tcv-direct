@@ -1,6 +1,6 @@
 Name: tcv-direct
 Version: 0.2.0
-Release: 0.1.alpha%{?dist}
+Release: 0.2.alpha%{?dist}
 Summary: Dedicated Wi-Fi link for local TCV streaming
 License: LicenseRef-TCV-Direct-Private-Preview
 Source0: %{name}-%{version}.tar.gz
@@ -21,7 +21,7 @@ Private preview of TCV Direct with a Qt desktop, CLI and narrowly scoped local D
 
 %install
 install -d %{buildroot}/usr/libexec/tcv-direct/tcv_direct %{buildroot}/usr/bin
-for f in __init__ __main__ broker client core dhcp discovery enroll linux qt_window radio service wifi_qr; do
+for f in __init__ __main__ broker client core dhcp discovery enroll linux qt_window radio service theme wifi_qr; do
     install -m644 tcv_direct/$f.py %{buildroot}/usr/libexec/tcv-direct/tcv_direct/
 done
 install -m644 packaging/entry.py %{buildroot}/usr/libexec/tcv-direct/

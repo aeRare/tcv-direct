@@ -2,6 +2,7 @@
 from os import environ
 from PySide6 import QtWidgets as W, QtTest
 from tcv_direct.qt_window import Window
+from tcv_direct.theme import apply_medianoche
 from tcv_direct.discovery import Listener
 from tcv_direct.radio import Candidate
 
@@ -21,6 +22,8 @@ class Client:
 
 def main():
     app=W.QApplication([])
+    apply_medianoche(app)
+    assert app.palette().window().color().name()=='#161d2c'
     w=Window(Radio(),Client()); w.show()
     def idle():
         for _ in range(80):
@@ -31,8 +34,10 @@ def main():
     assert '149' in w.summary.text() and w.channel.currentText()=='36'
     w.password.setText('test-only-pass'); w.action.click(); idle()
     assert w.qr.isEnabled() and 'esperando' in w.statusBar().currentMessage()
+    assert w.endpoint.text()=='Artemis: 10.77.77.1:48989'
     if target:=environ.get('TCV_SCREENSHOT'): assert w.grab().save(target)
     w.action.click(); idle(); assert w.action.text()=='Activar'
+    assert not w.endpoint.text() and not w.qr.isEnabled()
     w.close(); print('Qt Widgets: scan, select, activate, QR available, stop (network simulated)')
 
 if __name__=='__main__': main()

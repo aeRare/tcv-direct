@@ -5,6 +5,7 @@ from .client import BusClient
 from .core import Request
 from .linux import LinuxHost
 from .wifi_qr import matrix
+from .theme import apply_medianoche
 
 class Job(C.QThread):
     result=C.Signal(object,object)
@@ -22,16 +23,22 @@ class Window(W.QMainWindow):
         wrapper=W.QWidget(); self.setCentralWidget(wrapper)
         layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(24,20,24,18); layout.setSpacing(14)
         heading=W.QLabel('TCV Direct'); font=heading.font(); font.setPointSize(font.pointSize()+9); font.setBold(True); heading.setFont(font)
-        layout.addWidget(heading); layout.addWidget(W.QLabel('Conecta tu tablet directamente a este PC, sin compartir Internet.'))
+        layout.addWidget(heading)
+        subtitle=W.QLabel('Conecta tu tablet directamente a este PC, sin compartir Internet.'); subtitle.setObjectName('subtitle'); layout.addWidget(subtitle)
         self.network=W.QGroupBox('Conexión'); form=W.QFormLayout(self.network)
         self.interface=W.QComboBox(); self.ssid=W.QLineEdit('TCV-Direct'); self.password=W.QLineEdit(); self.password.setEchoMode(W.QLineEdit.EchoMode.Password)
         self.band=W.QComboBox(); self.width=W.QComboBox(); self.channel=W.QComboBox(); self.channel.setEditable(True)
         self.port=W.QComboBox(); self.port.setEditable(True); self.dhcp=W.QCheckBox('Asignar IP automáticamente'); self.dhcp.setChecked(True)
         for label, widget in [('Adaptador',self.interface),('Nombre Wi‑Fi',self.ssid),('Contraseña',self.password),('Banda (GHz)',self.band),('Ancho (MHz)',self.width),('Canal',self.channel),('Sunshine / Apollo',self.port),('',self.dhcp)]: form.addRow(label,widget)
-        layout.addWidget(self.network)
-        tools=W.QHBoxLayout(); self.scan=W.QPushButton('Buscar canales'); self.qr=W.QPushButton('Mostrar QR'); self.action=W.QPushButton('Activar'); self.action.setDefault(True)
-        tools.addWidget(self.scan); tools.addStretch(); tools.addWidget(self.qr); tools.addWidget(self.action); layout.addLayout(tools)
-        self.summary=W.QLabel('Buscando adaptadores…'); self.summary.setWordWrap(True); self.summary.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse); layout.addWidget(self.summary)
+        body=W.QHBoxLayout(); body.addWidget(self.network,3)
+        self.join=W.QGroupBox('Conecta la tablet'); join=W.QVBoxLayout(self.join)
+        self.join_hint=W.QLabel('Activa el enlace para mostrar el QR y la dirección de Artemis.'); self.join_hint.setWordWrap(True); join.addWidget(self.join_hint)
+        self.endpoint=W.QLabel(); self.endpoint.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse); join.addWidget(self.endpoint)
+        self.qr=W.QPushButton('Mostrar QR'); join.addWidget(self.qr); join.addStretch()
+        body.addWidget(self.join,2); layout.addLayout(body)
+        tools=W.QHBoxLayout(); self.scan=W.QPushButton('Buscar canales'); self.action=W.QPushButton('Activar'); self.action.setDefault(True); self.action.setObjectName('primary')
+        tools.addWidget(self.scan); tools.addStretch(); tools.addWidget(self.action); layout.addLayout(tools)
+        self.summary=W.QLabel('Buscando adaptadores…'); self.summary.setObjectName('scanSummary'); self.summary.setWordWrap(True); self.summary.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse); layout.addWidget(self.summary)
         self.details=W.QPlainTextEdit(); self.details.setReadOnly(True); self.details.setMaximumHeight(92); self.details.hide(); layout.addWidget(self.details)
         self.more=W.QCheckBox('Detalles del escaneo'); self.more.toggled.connect(self.details.setVisible); layout.addWidget(self.more); layout.addStretch()
         self.statusBar().showMessage('Consultando estado…')
@@ -66,6 +73,7 @@ class Window(W.QMainWindow):
         self.current=s
         if not s.get('active'):
             self.active_key=''; self.active_ssid=''
+            self.endpoint.clear(); self.join_hint.setText('Activa el enlace para mostrar el QR y la dirección de Artemis.')
             if self.qr_dialog: self.qr_dialog.close()
             self.statusBar().showMessage('Enlace desactivado' if 'ssid' not in s else 'Sesión incompleta · pulsa Detener')
             return
@@ -73,7 +81,11 @@ class Window(W.QMainWindow):
         ready=s.get('rules_present')==s.get('rules_expected') and (not s.get('dhcp') or s.get('dhcp_running'))
         state=('Tablet conectada al Wi‑Fi' if s.get('stations') else 'Red lista · esperando tablet') if ready else 'Enlace incompleto · revisa DHCP y reglas'
         self.statusBar().showMessage(state)
-        self.summary.setText(f"{s.get('ssid','')} · canal {s.get('channel')} · {s.get('width_mhz')} MHz\nArtemis: {s.get('artemis','')} · IP {'automática' if s.get('dhcp') else s.get('client_ip','manual')}")
+        self.endpoint.setText(f"Artemis: {s.get('artemis','')}")
+        self.join_hint.setText(('Escanea el QR Wi‑Fi. La IP se asigna automáticamente.' if s.get('dhcp') else
+                                f"IP estática de la tablet: {s.get('client_ip','')}.") if self.active_key else
+                               'Enlace activo. El QR solo está disponible en la ventana que lo activó.')
+        self.summary.setText(f"{s.get('ssid','')} · canal {s.get('channel')} · {s.get('width_mhz')} MHz")
 
     def inventory(self, scan=False):
         old=self.interface.currentData(); band=self.band.currentText(); width=self.width.currentText(); port=self.port.currentText()
@@ -163,6 +175,6 @@ class Window(W.QMainWindow):
 def main():
     import os
     if os.geteuid()==0: raise SystemExit('La ventana debe abrirse como usuario normal.')
-    app=W.QApplication(sys.argv); window=Window(); window.show(); return app.exec()
+    app=W.QApplication(sys.argv); apply_medianoche(app); window=Window(); window.show(); return app.exec()
 
 if __name__=='__main__': raise SystemExit(main())
