@@ -5,7 +5,7 @@ Candidata privada. No es un lanzamiento público ni un paquete firmado. El RPM s
 **En MEI**, con el RPM descargado en `~/Downloads`:
 
 ```bash
-sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.9.alpha.noarch.rpm
+sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.10.alpha.noarch.rpm
 sudo tcv-direct-enroll aerare 47989 48989
 ```
 
@@ -20,6 +20,8 @@ Si el escritorio ofrece bandeja, minimizar o cerrar con la X oculta la ventana s
 Configura el enlace y pulsa **Guardar como perfil…**. La ventana y la bandeja seleccionan los mismos perfiles que `tcv-direct start --profile NOMBRE`. Se guardan en `$XDG_CONFIG_HOME/tcv-direct/profiles.json` (por defecto `~/.config/tcv-direct/profiles.json`), sin contraseña. Seleccionar un perfil solo rellena la configuración; si falta la clave al activar desde la bandeja, se abre la ventana para ingresarla. No se cambia de perfil durante un enlace activo.
 
 ## Modo Personalizado
+
+Para ingresar manualmente una instancia de Sunshine o Apollo usa **Servicio → Sunshine / Apollo · puerto base manual…**, no **Personalizado…**. El puerto base se guarda con el perfil y usa las mismas reglas que una instancia detectada por la ventana. El servicio sigue comprobando que el puerto base esté autorizado y que la instancia esté en escucha antes de abrir el enlace. Personalizado abre exclusivamente los pares de protocolo y puerto que se escriben allí.
 
 **En MEI**, para habilitarlo una sola vez sobre el alta existente: `sudo tcv-direct-enroll --allow-custom`. Conserva la cuenta, los puertos base, Steam y los permisos anteriores. La opción autoriza a la cuenta a abrir puertos TCP/UDP individuales del host hacia la tablet, exclusivamente durante la sesión en la interfaz dedicada. Luego se eligen en la ventana, sin más sudo ni autorizaciones por puerto. Solo añade lo necesario: la tablet podrá llegar a cualquier servicio que escuche en los puertos elegidos. Para una instalación que requiera una lista cerrada, no habilites el modo y utiliza `--custom-port` al dar el alta.
 

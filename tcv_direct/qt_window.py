@@ -25,6 +25,7 @@ class Window(W.QMainWindow):
         self.tray=None; self.exiting=False
         self.saved_profiles={}
         self.custom=()
+        self.manual_port=None
         self.setWindowTitle('TCV Direct'); self.resize(680,540)
         wrapper=W.QWidget(); self.setCentralWidget(wrapper)
         layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(24,20,24,18); layout.setSpacing(14)
@@ -179,9 +180,12 @@ class Window(W.QMainWindow):
             self.port.clear()
             for item in listeners: self.port.addItem(f'{item.program.title()} · {item.port}',item.port)
             if steam: self.port.addItem('Steam Remote Play / Steam Link · UDP 27031, 27036 · TCP 27036, 27037','steam')
+            self.add_manual_option()
             self.port.addItem('Personalizado…','custom')
             i=self.port.findData(port)
             if i>=0: self.port.setCurrentIndex(i)
+            elif isinstance(port,int):
+                self.manual_port=port; self.add_manual_option(); self.port.setCurrentIndex(self.port.findData('sunshine-manual'))
             elif len(listeners)+int(steam)!=1: self.port.setCurrentIndex(-1)
             self.set_radio(radio)
             if rows is not None: self.show_scan(rows)
@@ -212,6 +216,9 @@ class Window(W.QMainWindow):
     def request_from_form(self):
         choice=self.port.currentData()
         if choice is None: raise ValueError('Selecciona un servicio')
+        if choice=='sunshine-manual':
+            if self.manual_port is None: raise ValueError('Indica el puerto base de Sunshine / Apollo')
+            choice=self.manual_port
         service='sunshine' if isinstance(choice,int) else choice
         req=Request(self.interface.currentData() or '',self.ssid.text(),self.band.currentText(),int(self.channel.currentText()),int(self.width.currentText()),choice if service=='sunshine' else 0,self.dhcp.isChecked(),service,self.custom if service=='custom' else ()); req.validate()
         return req
@@ -224,6 +231,22 @@ class Window(W.QMainWindow):
 
     def service_selected(self,_index):
         if self.port.currentData()=='custom': self.edit_ports()
+        elif self.port.currentData()=='sunshine-manual': self.edit_sunshine_port()
+
+    def add_manual_option(self):
+        label='Sunshine / Apollo · puerto base manual…'
+        if self.manual_port is not None: label=f'Sunshine / Apollo · {self.manual_port} (manual)…'
+        index=self.port.findData('sunshine-manual')
+        if index>=0: self.port.setItemText(index,label)
+        else: self.port.addItem(label,'sunshine-manual')
+
+    def edit_sunshine_port(self):
+        value,ok=W.QInputDialog.getInt(self,'Puerto base de Sunshine / Apollo',
+                                      'Puerto base (se aplicará el conjunto de puertos de Sunshine):',
+                                      self.manual_port or 47989,1024,65514)
+        if not ok: return
+        self.manual_port=value; self.add_manual_option(); self.clear_error()
+        self.summary.setText(f'Sunshine / Apollo · puerto base {value}. Se usará el conjunto de puertos del servicio.')
 
     def edit_ports(self):
         sheet=W.QDialog(self); sheet.setWindowTitle('Puertos personalizados'); layout=W.QVBoxLayout(sheet)
@@ -353,7 +376,7 @@ class Window(W.QMainWindow):
             choice=req.port if req.service=='sunshine' else req.service
             port_index=self.port.findData(choice)
             if port_index<0 and req.service=='sunshine':
-                self.port.insertItem(0,f'Sunshine / Apollo guardado · {req.port} (no detectado)',req.port); port_index=0
+                self.manual_port=req.port; self.add_manual_option(); port_index=self.port.findData('sunshine-manual')
             self.port.setCurrentIndex(port_index)
             self.custom=tuple(req.ports) if req.service=='custom' else self.custom
             self.ssid.setText(req.name); self.dhcp.setChecked(req.dhcp)

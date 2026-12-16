@@ -45,6 +45,13 @@ def check_window():
         raise RuntimeError('worker still busy')
     idle(); assert w.interface.currentData()=='wlp4s0'
     assert w.port.findData('steam')>=0 and w.port.itemData(w.port.count()-1)=='custom'
+    w.channel.setEditText('36'); w.port.setCurrentIndex(w.port.findData(48989))
+    detected=w.request_from_form()
+    w.port.setCurrentIndex(w.port.findData('sunshine-manual'))
+    with patch.object(W.QInputDialog,'getInt',return_value=(48989,True)):
+        w.service_selected(w.port.currentIndex())
+    assert w.request_from_form()==detected
+    w.scan.click(); idle(); assert w.port.currentData()=='sunshine-manual' and w.request_from_form()==detected
     w.channel.setEditText('36'); w.port.setCurrentIndex(-1); w.action.click()
     assert w.error.isVisible() and 'Selecciona un servicio' in w.error.text()
     w.port.setCurrentIndex(w.port.findData('custom'))
