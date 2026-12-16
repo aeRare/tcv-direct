@@ -227,7 +227,7 @@ class Window(W.QMainWindow):
 
     def edit_ports(self):
         sheet=W.QDialog(self); sheet.setWindowTitle('Puertos personalizados'); layout=W.QVBoxLayout(sheet)
-        hint=W.QLabel('Añade solo los puertos que necesita tu servicio. Abrirlos requiere autorización previa.'); hint.setWordWrap(True); layout.addWidget(hint)
+        hint=W.QLabel('Estos puertos se abren solo para el enlace activo. El modo Personalizado se autoriza una vez.'); hint.setWordWrap(True); layout.addWidget(hint)
         items=W.QListWidget(); items.addItems(self.custom); layout.addWidget(items)
         row=W.QHBoxLayout(); protocol=W.QComboBox(); protocol.addItems(['TCP','UDP']); row.addWidget(protocol)
         port=W.QSpinBox(); port.setRange(1,65535); port.setValue(8000); row.addWidget(port,1)

@@ -5,7 +5,7 @@ Candidata privada. No es un lanzamiento público ni un paquete firmado. El RPM s
 **En MEI**, con el RPM descargado en `~/Downloads`:
 
 ```bash
-sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.8.alpha.noarch.rpm
+sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.9.alpha.noarch.rpm
 sudo tcv-direct-enroll aerare 47989 48989
 ```
 
@@ -18,6 +18,10 @@ Servicio activado por D-Bus/sistema, estado privado en `/run/tcv-direct`, Networ
 Si el escritorio ofrece bandeja, minimizar o cerrar con la X oculta la ventana sin detener el enlace. El icono permite activar, desactivar, mostrar estado, seleccionar un perfil, abrir o salir. Salir con un enlace activo pide confirmación y lo detiene primero. La app no se añade al arranque de la sesión gráfica; sin bandeja conserva el cierre normal.
 
 Configura el enlace y pulsa **Guardar como perfil…**. La ventana y la bandeja seleccionan los mismos perfiles que `tcv-direct start --profile NOMBRE`. Se guardan en `$XDG_CONFIG_HOME/tcv-direct/profiles.json` (por defecto `~/.config/tcv-direct/profiles.json`), sin contraseña. Seleccionar un perfil solo rellena la configuración; si falta la clave al activar desde la bandeja, se abre la ventana para ingresarla. No se cambia de perfil durante un enlace activo.
+
+## Modo Personalizado
+
+**En MEI**, para habilitarlo una sola vez sobre el alta existente: `sudo tcv-direct-enroll --allow-custom`. Conserva la cuenta, los puertos base, Steam y los permisos anteriores. La opción autoriza a la cuenta a abrir puertos TCP/UDP individuales del host hacia la tablet, exclusivamente durante la sesión en la interfaz dedicada. Luego se eligen en la ventana, sin más sudo ni autorizaciones por puerto. Solo añade lo necesario: la tablet podrá llegar a cualquier servicio que escuche en los puertos elegidos. Para una instalación que requiera una lista cerrada, no habilites el modo y utiliza `--custom-port` al dar el alta.
 
 ## Construcción reproducible
 

@@ -7,6 +7,7 @@ import pwd
 from .broker import Broker
 from .core import Engine
 from .linux import LinuxHost
+from .services import authorize_custom
 
 NAME = 'org.tcv.Direct1'
 OBJECT = '/org/tcv/Direct1'
@@ -77,10 +78,10 @@ def main():
                 if not host.has_steam():
                     raise PermissionError('Steam Remote Play no se detecta. Abre Steam, activa Remote Play y vuelve a buscar.')
                 return True
-            missing=[port for port in req.ports if port not in policy.get('custom_ports',[])]
-            if missing:
-                raise PermissionError('Puertos personalizados no autorizados: '+', '.join(missing)+'. Guardarlos en un perfil no los autoriza.')
-            return req.service=='custom'
+            if req.service=='custom':
+                authorize_custom(policy,req.ports)
+                return True
+            return False
         except PermissionError:
             raise
         except (OSError,ValueError,KeyError,TypeError):

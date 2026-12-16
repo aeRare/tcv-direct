@@ -1,14 +1,32 @@
 import unittest
+import json
+from unittest.mock import patch
 from dataclasses import asdict
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from tcv_direct.broker import Broker
 from tcv_direct.core import Request,rules_for
-from tcv_direct.services import steam_detected,custom_ports
+from tcv_direct.services import steam_detected,custom_ports,authorize_custom
 from tcv_direct.profiles import load,put
 from test_broker import Fixture
 
 class ServiceTest(unittest.TestCase):
+    def test_enabling_custom_preserves_existing_enrollment(self):
+        from tcv_direct import enroll
+        state={'operators':[{'uid':1000,'user':'tester'}],'ports':[47989,48989],'steam':True,'custom_ports':['udp/5001']}
+        with TemporaryDirectory() as d:
+            path=Path(d)/'operators.json'; path.write_text(json.dumps(state))
+            with patch.object(enroll,'OPERATORS',path), patch.object(enroll.os,'geteuid',return_value=0), patch('sys.argv',['tcv-direct-enroll','--allow-custom']):
+                enroll.main()
+            self.assertEqual(json.loads(path.read_text()),{**state,'allow_custom':True})
+
+    def test_permission_can_cover_mode_without_weakening_validation(self):
+        for entries in (['tcp/48989','udp/48989'],['tcp/8001']):
+            with self.assertRaises(PermissionError): authorize_custom({},entries)
+            authorize_custom({'allow_custom':True},entries)
+        authorize_custom({'custom_ports':['tcp/48989']},['tcp/48989'])
+        with self.assertRaises(ValueError): authorize_custom({'allow_custom':True},['tcp/80-90'])
+
     def test_steam_requires_process_and_wildcard_discovery_socket(self):
         sample='UNCONN 0 0 0.0.0.0:27036 0.0.0.0:* users:(("steam",pid=123,fd=8))'
         self.assertTrue(steam_detected(sample))

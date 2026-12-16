@@ -27,3 +27,13 @@ def steam_detected(text):
                 and re.search(r'\("steam",pid=\d+,',cols[5],re.I)):
             return True
     return False
+
+
+def authorize_custom(policy, entries):
+    wanted=custom_ports(entries)
+    if policy.get('allow_custom') is True:
+        return
+    missing=[port for port in wanted if port not in policy.get('custom_ports',[])]
+    if missing:
+        raise PermissionError('Modo Personalizado no habilitado para estos puertos: '+', '.join(missing)
+                              +'. Autoriza el modo una sola vez con tcv-direct-enroll --allow-custom.')
