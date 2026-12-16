@@ -7,6 +7,7 @@ from .linux import LinuxHost
 from .wifi_qr import matrix
 from .theme import apply_medianoche
 from . import profiles
+from .services import custom_ports
 
 class Job(C.QThread):
     result=C.Signal(object,object)
@@ -23,6 +24,7 @@ class Window(W.QMainWindow):
         self.active_key=''; self.active_ssid=''
         self.tray=None; self.exiting=False
         self.saved_profiles={}
+        self.custom=()
         self.setWindowTitle('TCV Direct'); self.resize(680,540)
         wrapper=W.QWidget(); self.setCentralWidget(wrapper)
         layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(24,20,24,18); layout.setSpacing(14)
@@ -38,16 +40,22 @@ class Window(W.QMainWindow):
         self.network=W.QGroupBox('Conexión'); form=W.QFormLayout(self.network)
         self.interface=W.QComboBox(); self.ssid=W.QLineEdit('TCV-Direct'); self.password=W.QLineEdit(); self.password.setEchoMode(W.QLineEdit.EchoMode.Password)
         self.band=W.QComboBox(); self.width=W.QComboBox(); self.channel=W.QComboBox(); self.channel.setEditable(True)
-        self.port=W.QComboBox(); self.port.setEditable(True); self.dhcp=W.QCheckBox('Asignar IP automáticamente'); self.dhcp.setChecked(True)
+        self.port=W.QComboBox(); self.port.setSizeAdjustPolicy(W.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); self.port.setMinimumContentsLength(16)
+        self.port.activated.connect(self.service_selected); self.dhcp=W.QCheckBox('Asignar IP automáticamente'); self.dhcp.setChecked(True)
         password_row=W.QWidget(); password_layout=W.QHBoxLayout(password_row); password_layout.setContentsMargins(0,0,0,0)
         self.reveal=W.QPushButton('Mostrar'); self.reveal.setCheckable(True); self.reveal.setAccessibleName('Mostrar contraseña Wi-Fi')
         self.reveal.toggled.connect(self.set_password_visibility)
         password_layout.addWidget(self.password,1); password_layout.addWidget(self.reveal)
         self.settings=(self.interface,self.ssid,self.band,self.width,self.channel,self.port,self.dhcp)
-        for label, widget in [('Adaptador',self.interface),('Nombre Wi‑Fi',self.ssid),('Contraseña',password_row),('Banda (GHz)',self.band),('Ancho (MHz)',self.width),('Canal',self.channel),('Sunshine / Apollo',self.port),('',self.dhcp)]: form.addRow(label,widget)
+        service_row=W.QWidget(); service_layout=W.QHBoxLayout(service_row); service_layout.setContentsMargins(0,0,0,0)
+        service_layout.addWidget(self.port,1); self.edit_service=W.QPushButton('Editar…'); service_layout.addWidget(self.edit_service)
+        self.edit_service.clicked.connect(self.edit_ports)
+        self.port.currentIndexChanged.connect(lambda _: self.edit_service.setVisible(self.port.currentData()=='custom'))
+        self.edit_service.hide()
+        for label, widget in [('Adaptador',self.interface),('Nombre Wi‑Fi',self.ssid),('Contraseña',password_row),('Banda (GHz)',self.band),('Ancho (MHz)',self.width),('Canal',self.channel),('Servicio',service_row),('',self.dhcp)]: form.addRow(label,widget)
         body=W.QHBoxLayout(); body.addWidget(self.network,3)
         self.join=W.QGroupBox('Conecta la tablet'); join=W.QVBoxLayout(self.join)
-        self.join_hint=W.QLabel('Activa el enlace para mostrar el QR y la dirección de Artemis.'); self.join_hint.setWordWrap(True); join.addWidget(self.join_hint)
+        self.join_hint=W.QLabel('Activa el enlace para mostrar el QR y cómo conectar el cliente.'); self.join_hint.setWordWrap(True); join.addWidget(self.join_hint)
         self.endpoint=W.QLabel(); self.endpoint.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse); join.addWidget(self.endpoint)
         self.qr=W.QPushButton('Mostrar QR'); join.addWidget(self.qr)
         self.qr_image=W.QLabel(); self.qr_image.setAlignment(C.Qt.AlignmentFlag.AlignCenter); self.qr_image.hide(); join.addWidget(self.qr_image)
@@ -85,6 +93,7 @@ class Window(W.QMainWindow):
     def update_buttons(self):
         active=bool(self.current.get('active'))
         for field in self.settings: field.setEnabled(not self.job and not active)
+        self.edit_service.setEnabled(not self.job and not active)
         self.password.setReadOnly(bool(self.job) or active)
         self.reveal.setEnabled(not self.job and (not active or bool(self.active_key)))
         self.scan.setEnabled(not self.job and not active)
@@ -128,7 +137,7 @@ class Window(W.QMainWindow):
             if self.active_key:
                 self.reveal.setChecked(False); self.password.clear()
             self.active_key=''; self.active_ssid=''
-            self.endpoint.clear(); self.join_hint.setText('Activa el enlace para mostrar el QR y la dirección de Artemis.')
+            self.endpoint.clear(); self.join_hint.setText('Activa el enlace para mostrar el QR y cómo conectar el cliente.')
             self.hide_qr()
             self.statusBar().showMessage('Enlace desactivado' if 'ssid' not in s else 'Sesión incompleta · pulsa Detener')
             return
@@ -139,14 +148,15 @@ class Window(W.QMainWindow):
         ready=s.get('rules_present')==s.get('rules_expected') and (not s.get('dhcp') or s.get('dhcp_running'))
         state=('Tablet conectada al Wi‑Fi' if s.get('stations') else 'Red lista · esperando tablet') if ready else 'Enlace incompleto · revisa DHCP y reglas'
         self.statusBar().showMessage(state)
-        self.endpoint.setText(f"Artemis: {s.get('artemis','')}")
+        self.endpoint.setText(f"Artemis: {s['artemis']}" if s.get('artemis') else
+                              ('Abre Steam Link en la tablet.' if s.get('service')=='steam' else f"Host local: {s.get('gateway','10.77.77.1')}"))
         self.join_hint.setText(('Escanea el QR Wi‑Fi. La IP se asigna automáticamente.' if s.get('dhcp') else
                                 f"IP estática de la tablet: {s.get('client_ip','')}.") if self.active_key else
                                'Enlace activo. El QR solo está disponible en la ventana que lo activó.')
         self.summary.setText(f"{s.get('ssid','')} · canal {s.get('channel')} · {s.get('width_mhz')} MHz")
 
     def inventory(self, scan=False):
-        old=self.interface.currentData(); band=self.band.currentText(); width=self.width.currentText(); port=self.port.currentText()
+        old=self.interface.currentData(); band=self.band.currentText(); width=self.width.currentText(); port=self.port.currentData()
         def fetch():
             devices=self.host.adapters(); listeners=self.host.streaming_hosts()
             iface=old if any(row[0]==old and row[2] for row in devices) else next((row[0] for row in devices if row[2] and row[3]),None)
@@ -157,20 +167,20 @@ class Window(W.QMainWindow):
                 if b:
                     w=int(width) if width.isdecimal() and int(width) in opts[b] else opts[b][-1]
                     rows=self.host.survey(iface,b,w)[1]
-            return devices,listeners,iface,radio,rows
+            return devices,listeners,iface,radio,rows,self.host.has_steam()
         def loaded(data):
-            devices,listeners,iface,radio,rows=data
+            devices,listeners,iface,radio,rows,steam=data
             self.interface.blockSignals(True); self.interface.clear()
             for dev,product,ap,idle in devices:
                 self.interface.addItem(f'{product} ({dev}) · '+('Libre' if ap and idle else 'En uso' if ap else 'Sin AP'),dev)
             self.interface.setCurrentIndex(self.interface.findData(iface)); self.interface.blockSignals(False)
-            selected_port=self.port.currentData() if self.port.currentData() else (int(port) if port.isdecimal() else None)
             self.port.clear()
             for item in listeners: self.port.addItem(f'{item.program.title()} · {item.port}',item.port)
-            i=self.port.findData(selected_port)
+            if steam: self.port.addItem('Steam Remote Play / Steam Link · UDP 27031, 27036 · TCP 27036, 27037','steam')
+            self.port.addItem('Personalizado…','custom')
+            i=self.port.findData(port)
             if i>=0: self.port.setCurrentIndex(i)
-            elif port.isdecimal(): self.port.setEditText(port)
-            elif len(listeners)!=1: self.port.setCurrentIndex(-1)
+            elif len(listeners)+int(steam)!=1: self.port.setCurrentIndex(-1)
             self.set_radio(radio)
             if rows is not None: self.show_scan(rows)
             if not scan: self.poll()
@@ -198,9 +208,37 @@ class Window(W.QMainWindow):
         self.summary.setText(reason); self.details.setPlainText('\n'.join(f'Bloque {", ".join(map(str,r.block))} · primarios {", ".join(map(str,r.primaries))} · índice {r.score:.3f}' for r in rows))
 
     def request_from_form(self):
-        text=self.port.currentText(); idx=self.port.findText(text); port=self.port.itemData(idx) if idx>=0 else int(text)
-        req=Request(self.interface.currentData() or '',self.ssid.text(),self.band.currentText(),int(self.channel.currentText()),int(self.width.currentText()),port,self.dhcp.isChecked()); req.validate()
+        choice=self.port.currentData()
+        if choice is None: raise ValueError('Selecciona un servicio')
+        service='sunshine' if isinstance(choice,int) else choice
+        req=Request(self.interface.currentData() or '',self.ssid.text(),self.band.currentText(),int(self.channel.currentText()),int(self.width.currentText()),choice if service=='sunshine' else 0,self.dhcp.isChecked(),service,self.custom if service=='custom' else ()); req.validate()
         return req
+
+    def service_selected(self,_index):
+        if self.port.currentData()=='custom': self.edit_ports()
+
+    def edit_ports(self):
+        sheet=W.QDialog(self); sheet.setWindowTitle('Puertos personalizados'); layout=W.QVBoxLayout(sheet)
+        hint=W.QLabel('Añade solo los puertos que necesita tu servicio. Abrirlos requiere autorización previa.'); hint.setWordWrap(True); layout.addWidget(hint)
+        items=W.QListWidget(); items.addItems(self.custom); layout.addWidget(items)
+        row=W.QHBoxLayout(); protocol=W.QComboBox(); protocol.addItems(['TCP','UDP']); row.addWidget(protocol)
+        port=W.QSpinBox(); port.setRange(1,65535); port.setValue(8000); row.addWidget(port,1)
+        add=W.QPushButton('Agregar'); row.addWidget(add); remove=W.QPushButton('Quitar seleccionado'); row.addWidget(remove); layout.addLayout(row)
+        message=W.QLabel(); message.setWordWrap(True); layout.addWidget(message)
+        buttons=W.QDialogButtonBox(W.QDialogButtonBox.StandardButton.Save|W.QDialogButtonBox.StandardButton.Cancel); layout.addWidget(buttons)
+        def values(): return [items.item(i).text() for i in range(items.count())]
+        def valid(entries):
+            try: return custom_ports(entries)
+            except ValueError as exc: message.setText(str(exc)); return None
+        def append():
+            entry=f'{protocol.currentText().lower()}/{port.value()}'
+            if valid(values()+[entry]): items.addItem(entry); message.clear()
+        def save():
+            result=valid(values())
+            if result: self.custom=result; sheet.accept()
+        add.clicked.connect(append)
+        remove.clicked.connect(lambda: items.takeItem(items.currentRow()) if items.currentRow()>=0 else None)
+        buttons.accepted.connect(save); buttons.rejected.connect(sheet.reject); sheet.exec(); sheet.deleteLater()
 
     def toggle(self):
         if self.current.get('active') or 'ssid' in self.current:
@@ -303,9 +341,12 @@ class Window(W.QMainWindow):
                 self.refresh_profiles(self.saved_profiles); self.open_window(); self.summary.setText('La radio no anuncia el ancho guardado.'); return
             self.interface.blockSignals(True); self.interface.setCurrentIndex(index); self.interface.blockSignals(False)
             self.set_radio(radio); self.band.setCurrentText(req.band); self.width.setCurrentText(str(req.width)); self.channel.setEditText(str(req.channel))
-            port_index=self.port.findData(req.port)
-            if port_index>=0: self.port.setCurrentIndex(port_index)
-            else: self.port.setEditText(str(req.port))
+            choice=req.port if req.service=='sunshine' else req.service
+            port_index=self.port.findData(choice)
+            if port_index<0 and req.service=='sunshine':
+                self.port.insertItem(0,f'Sunshine / Apollo guardado · {req.port} (no detectado)',req.port); port_index=0
+            self.port.setCurrentIndex(port_index)
+            self.custom=tuple(req.ports) if req.service=='custom' else self.custom
             self.ssid.setText(req.name); self.dhcp.setChecked(req.dhcp)
             self.reveal.setChecked(False); self.password.clear(); self.refresh_profiles(self.saved_profiles,label)
             self.summary.setText(f'Perfil seleccionado: {label}. No se ha activado el enlace.')

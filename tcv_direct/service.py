@@ -68,7 +68,15 @@ def main():
             return port in json.loads(OPERATORS.read_text())['ports'] and any(s.port==port for s in host.streaming_hosts())
         except (OSError,ValueError,KeyError,TypeError):
             return False
-    serve(Broker(Engine(host,RUNTIME/'session.json'),RUNTIME/'owner',has_account,allowed_port))
+    def allowed_service(req):
+        try:
+            policy=json.loads(OPERATORS.read_text())
+            if req.service=='steam':
+                return policy.get('steam') is True and host.has_steam()
+            return req.service=='custom' and set(req.ports) <= set(policy.get('custom_ports',[]))
+        except (OSError,ValueError,KeyError,TypeError):
+            return False
+    serve(Broker(Engine(host,RUNTIME/'session.json'),RUNTIME/'owner',has_account,allowed_port,allowed_service))
 
 if __name__=='__main__':
     main()

@@ -5,16 +5,19 @@ from .core import Request
 FIELDS = dict(interface=str,name=str,band=str,channel=int,width=int,port=int,dhcp=bool)
 
 def decode_request(data):
-    if type(data) is not dict or data.keys() != FIELDS.keys() or any(type(data[k]) is not t for k,t in FIELDS.items()):
+    if (type(data) is not dict or not FIELDS.keys() <= data.keys() or data.keys()-FIELDS.keys()-{'service','ports'}
+            or any(type(data[k]) is not t for k,t in FIELDS.items())
+            or type(data.get('service','sunshine')) is not str or type(data.get('ports',[])) is not list):
         raise ValueError('Opciones de enlace inválidas')
     req = Request(**data)
     req.validate()
     return req
 
 class Broker:
-    def __init__(self, engine, owner: Path, authorized, port_allowed):
+    def __init__(self, engine, owner: Path, authorized, port_allowed, service_allowed=lambda req: False):
         self.engine, self.owner = engine, owner
         self.authorized, self.port_allowed = authorized, port_allowed
+        self.service_allowed=service_allowed
 
     def check(self, uid):
         if uid != 0 and not self.authorized(uid):
@@ -29,8 +32,10 @@ class Broker:
         if self.engine.read():
             raise ValueError('Ya hay una sesión TCV Direct')
         req = decode_request(data)
-        if not self.port_allowed(req.port):
+        if req.service=='sunshine' and not self.port_allowed(req.port):
             raise PermissionError('El puerto no corresponde a un candidato Sunshine/Apollo local en escucha')
+        if req.service!='sunshine' and not self.service_allowed(req):
+            raise PermissionError('Servicio no autorizado o no detectado. Revisa el alta de Steam y puertos personalizados.')
         if type(secret) is not str or not 8 <= len(secret) <= 63:
             raise ValueError('Ingresa una clave WPA2 de 8–63 caracteres')
         self.owner.write_text(str(uid))

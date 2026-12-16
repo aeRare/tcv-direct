@@ -1,0 +1,29 @@
+"""Streaming service choices and strict custom port parsing."""
+import re
+
+STEAM_PORTS = ('udp/27031', 'udp/27036', 'tcp/27036', 'tcp/27037')
+
+
+def custom_ports(entries):
+    if not isinstance(entries, (tuple, list)) or not 1 <= len(entries) <= 16:
+        raise ValueError('Personalizado requiere de 1 a 16 puertos individuales')
+    result=[]
+    for entry in entries:
+        match=re.fullmatch(r'(tcp|udp)/([1-9][0-9]{0,4})', entry) if isinstance(entry,str) else None
+        if not match or int(match[2])>65535:
+            raise ValueError('Usa tcp/PUERTO o udp/PUERTO, entre 1 y 65535, sin rangos')
+        if entry in result:
+            raise ValueError('No se admiten puertos duplicados')
+        if entry == 'udp/67':
+            raise ValueError('UDP 67 está reservado al DHCP de TCV Direct')
+        result.append(entry)
+    return tuple(result)
+
+
+def steam_detected(text):
+    for line in text.splitlines():
+        cols=line.split(maxsplit=5)
+        if (len(cols)==6 and cols[0]=='UNCONN' and cols[3] in ('0.0.0.0:27036','*:27036')
+                and re.search(r'\("steam",pid=\d+,',cols[5],re.I)):
+            return True
+    return False

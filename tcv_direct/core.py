@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from uuid import uuid4
 from .radio import MODES
+from .services import STEAM_PORTS, custom_ports
 
 GATEWAY = '10.77.77.1'
 CLIENT = '10.77.77.2'
@@ -21,6 +22,8 @@ class Request:
     width: int
     port: int
     dhcp: bool = False
+    service: str = 'sunshine'
+    ports: tuple = ()
 
     def validate(self):
         if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}', self.interface):
@@ -29,8 +32,11 @@ class Request:
             raise ValueError('SSID inválido (1–32 bytes, sin caracteres de control)')
         if self.width not in MODES.get(self.band, ()):
             raise ValueError('Banda/ancho no admitidos')
-        if not 1 <= self.channel <= 196 or not 1024 <= self.port <= 65514:
+        if not 1 <= self.channel <= 196 or (self.service=='sunshine' and not 1024 <= self.port <= 65514):
             raise ValueError('Canal o puerto base fuera de rango')
+        if self.service not in ('sunshine','steam','custom') or (self.service!='custom' and self.ports):
+            raise ValueError('Servicio o puertos inválidos')
+        if self.service=='custom': custom_ports(self.ports)
 
 
 def profile_args(req, uuid):
@@ -46,8 +52,13 @@ def profile_args(req, uuid):
 
 def rules_for(req):
     p = req.port
-    rules = [f'rule family="ipv4" source address="{CLIENT}/32" destination address="{GATEWAY}/32" port port="{port}" protocol="{proto}" accept'
-            for port, proto in ((p-5,'tcp'),(p,'tcp'),(p+21,'tcp'),(f'{p+9}-{p+11}','udp'))]
+    entries = (f'tcp/{p-5}',f'tcp/{p}',f'tcp/{p+21}',f'udp/{p+9}-{p+11}') if req.service=='sunshine' else (STEAM_PORTS if req.service=='steam' else custom_ports(req.ports))
+    def rule(entry, destination):
+        proto,port=entry.split('/')
+        return f'rule family="ipv4" source address="{CLIENT}/32" destination address="{destination}/32" port port="{port}" protocol="{proto}" accept'
+    rules=[rule(entry,GATEWAY) for entry in entries]
+    if req.service=='steam':
+        rules.extend(rule('udp/27036',dst) for dst in ('10.77.77.255','255.255.255.255'))
     if req.dhcp:
         rules.append('rule family="ipv4" port port="67" protocol="udp" accept')
     return rules
@@ -88,7 +99,7 @@ class Engine:
             state = {'uuid':str(uuid4()), 'request':asdict(req), 'rules':[], 'guard':False, 'dhcp_unit':False}
             self.save(state)
             try:
-                if req.dhcp:
+                if req.dhcp or req.service!='sunshine':
                     state['guard'] = True
                     self.save(state)
                     self.host.isolate(req,state['uuid'])

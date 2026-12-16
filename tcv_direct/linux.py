@@ -11,6 +11,7 @@ from .core import CLIENT, GATEWAY, profile_args
 from .radio import MODES, parse_phy, parse_scan, rank
 from .discovery import parse_listeners
 from .dhcp import dnsmasq_args, isolation_rules, session_name
+from .services import steam_detected
 
 
 class LinuxHost:
@@ -48,6 +49,9 @@ class LinuxHost:
 
     def streaming_hosts(self):
         return parse_listeners(self.run('ss','-H','-ltnp').stdout)
+
+    def has_steam(self):
+        return steam_detected(self.run('ss','-H','-lunp').stdout)
 
     def phy(self, iface):
         if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}', iface):
@@ -104,13 +108,14 @@ class LinuxHost:
             raise ValueError('No se pudo verificar una zona block restrictiva')
         if req.dhcp:
             self.system_binary('dnsmasq')
+        if req.dhcp or req.service!='sunshine':
             self.system_binary('nft')
             if not self.firewall_admin and os.geteuid() != 0:
                 self.system_binary('pkexec')
             for field in ('interfaces','sources'):
                 values = re.search(r'^\s*'+field+r':[ \t]*(.*)$',zone,re.M)
                 if not values or set(values[1].split()) - ({req.interface} if field == 'interfaces' else set()):
-                    raise ValueError('DHCP requiere que la zona block no se comparta con otras interfaces o fuentes')
+                    raise ValueError('Este servicio requiere que la zona block no se comparta con otras interfaces o fuentes')
 
     @staticmethod
     def system_binary(name):
@@ -185,7 +190,8 @@ class LinuxHost:
                 'channel':int(m[1]) if m else None,'frequency_mhz':int(m[2]) if m else None,
                 'width_mhz':int(m[3]) if m else None,'zone':zone,'client_route':route.get('dev'),
                 'client_source':route.get('prefsrc'),'stations':len(re.findall(r'^Station ',stations.stdout,re.M)) if not stations.returncode else None,
-                'artemis':f'{GATEWAY}:{req.port}', 'client_ip':CLIENT+'/24'}
+                'artemis':f'{GATEWAY}:{req.port}' if req.service=='sunshine' else None,
+                'service':req.service,'gateway':GATEWAY,'client_ip':CLIENT+'/24'}
 
     def verify(self, req, uuid):
         s = self.inspect(req,uuid)

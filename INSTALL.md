@@ -5,7 +5,7 @@ Candidata privada. No es un lanzamiento público ni un paquete firmado. El RPM s
 **En MEI**, con el RPM descargado en `~/Downloads`:
 
 ```bash
-sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.6.alpha.noarch.rpm
+sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.7.alpha.noarch.rpm
 sudo tcv-direct-enroll aerare 47989 48989
 ```
 
@@ -20,6 +20,8 @@ Si el escritorio ofrece bandeja, minimizar o cerrar con la X oculta la ventana s
 Configura el enlace y pulsa **Guardar como perfil…**. La ventana y la bandeja seleccionan los mismos perfiles que `tcv-direct start --profile NOMBRE`. Se guardan en `$XDG_CONFIG_HOME/tcv-direct/profiles.json` (por defecto `~/.config/tcv-direct/profiles.json`), sin contraseña. Seleccionar un perfil solo rellena la configuración; si falta la clave al activar desde la bandeja, se abre la ventana para ingresarla. No se cambia de perfil durante un enlace activo.
 
 ## Construcción reproducible
+
+El selector **Servicio** detecta instancias locales de Sunshine/Apollo y muestra Steam Remote Play cuando ve un socket UDP 27036 de un proceso `steam` en escucha IPv4 no restringida a loopback. Steam Link es el cliente; descubrir el socket no comprueba una partida ni el emparejamiento sin Internet. **Personalizado…** permite editar puertos individuales TCP/UDP; para conservarlos usa **Guardar como perfil…**. El servicio privilegiado solo abre las entradas autorizadas. **En MEI**, para autorizar Steam además de los puertos de Sunshine, `sudo tcv-direct-enroll aerare 47989 48989 --steam`. Para cada puerto personalizado revisado agrega `--custom-port tcp/PUERTO` o `--custom-port udp/PUERTO`; el alta reemplaza toda la lista, así que conserva las opciones que quieras mantener. En uso diario no se eleva la ventana.
 
 **En un entorno de desarrollo Fedora/Nobara** con `rpm-build`, desde el repositorio:
 

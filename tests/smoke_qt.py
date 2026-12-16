@@ -3,12 +3,14 @@ from os import environ
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from PySide6 import QtWidgets as W, QtTest
+from PySide6.QtCore import QTimer
 from tcv_direct.qt_window import Window
 from tcv_direct.theme import apply_medianoche
 from tcv_direct.discovery import Listener
 from tcv_direct.radio import Candidate
 
 class Radio:
+    def has_steam(self): return True
     def adapters(self): return [('wlp4s0','MediaTek RZ608',True,True)]
     def streaming_hosts(self): return [Listener('sunshine',1,48989)]
     def radio_options(self,iface): return {'5':(20,40,80),'2.4':(20,)},59,0
@@ -39,7 +41,18 @@ def check_window():
             QtTest.QTest.qWait(25)
             if not w.job: return
         raise RuntimeError('worker still busy')
-    idle(); assert w.interface.currentData()=='wlp4s0'; w.channel.setEditText('36'); w.scan.click(); idle()
+    idle(); assert w.interface.currentData()=='wlp4s0'
+    assert w.port.findData('steam')>=0 and w.port.itemData(w.port.count()-1)=='custom'
+    w.port.setCurrentIndex(w.port.findData('custom'))
+    def fill_sheet():
+        sheet=app.activeModalWidget(); box=sheet.findChild(W.QSpinBox)
+        buttons={b.text():b for b in sheet.findChildren(W.QPushButton)}
+        buttons['Agregar'].click(); box.setValue(8001); buttons['Agregar'].click()
+        sheet.findChild(W.QListWidget).setCurrentRow(0); buttons['Quitar seleccionado'].click()
+        sheet.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.StandardButton.Save).click()
+    QTimer.singleShot(0,fill_sheet); w.edit_ports()
+    assert w.custom==('tcp/8001',)
+    w.port.setCurrentIndex(w.port.findData(48989)); w.channel.setEditText('36'); w.scan.click(); idle()
     assert '149' in w.summary.text() and w.channel.currentText()=='36'
     w.timer.stop()
     w.interface.showPopup()
@@ -49,7 +62,7 @@ def check_window():
     assert w.interface.isEnabled(), 'background status must not disable the form'
     QtTest.QTest.qWait(150)
     assert w.interface.view().isVisible(), 'background status closed the open picker'
-    w.interface.hidePopup()
+    w.interface.hidePopup(); w.activateWindow(); QtTest.QTest.qWait(30)
     editor=w.channel.lineEdit(); editor.setFocus(); editor.setCursorPosition(1)
     QtTest.QTest.qWait(20)
     assert editor.hasFocus()
@@ -66,7 +79,7 @@ def check_window():
     w.reveal.click()
     assert not w.qr_image.isVisible()
     w.qr.click(); assert w.qr_image.isVisible() and not w.qr_image.pixmap().isNull()
-    assert not w.findChildren(W.QDialog)
+    assert not any(dialog.isVisible() for dialog in w.findChildren(W.QDialog))
     w.qr.click(); assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull()
     w.qr.click()
     if target:=environ.get('TCV_SCREENSHOT'): assert w.grab().save(target)
