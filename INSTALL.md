@@ -5,7 +5,7 @@ Candidata privada. No es un lanzamiento público ni un paquete firmado. El RPM s
 **En MEI**, con el RPM descargado en `~/Downloads`:
 
 ```bash
-sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.7.alpha.noarch.rpm
+sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.8.alpha.noarch.rpm
 sudo tcv-direct-enroll aerare 47989 48989
 ```
 

@@ -13,6 +13,7 @@ STYLE = '''
 QGroupBox { border: 1px solid #44516a; border-radius: 8px; margin-top: 13px; padding: 13px 10px 8px; }
 QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; }
 QLabel#subtitle, QLabel#scanSummary { color: #b4bfd4; }
+QLabel#errorMessage { color: #ffb4b8; font-weight: bold; }
 QPushButton { padding: 7px 13px; border: 1px solid #566783; border-radius: 6px; }
 QPushButton:hover { background: #34435b; }
 QPushButton:focus { border: 2px solid #b3c8ff; padding: 6px 12px; }

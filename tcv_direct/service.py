@@ -72,8 +72,17 @@ def main():
         try:
             policy=json.loads(OPERATORS.read_text())
             if req.service=='steam':
-                return policy.get('steam') is True and host.has_steam()
-            return req.service=='custom' and set(req.ports) <= set(policy.get('custom_ports',[]))
+                if policy.get('steam') is not True:
+                    raise PermissionError('Steam Remote Play no está autorizado. Habilítalo en el alta de TCV Direct.')
+                if not host.has_steam():
+                    raise PermissionError('Steam Remote Play no se detecta. Abre Steam, activa Remote Play y vuelve a buscar.')
+                return True
+            missing=[port for port in req.ports if port not in policy.get('custom_ports',[])]
+            if missing:
+                raise PermissionError('Puertos personalizados no autorizados: '+', '.join(missing)+'. Guardarlos en un perfil no los autoriza.')
+            return req.service=='custom'
+        except PermissionError:
+            raise
         except (OSError,ValueError,KeyError,TypeError):
             return False
     serve(Broker(Engine(host,RUNTIME/'session.json'),RUNTIME/'owner',has_account,allowed_port,allowed_service))

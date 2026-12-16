@@ -21,7 +21,9 @@ class Client:
     active=False
     def status(self):
         return dict(active=True,ssid='TCV-Direct',interface='wlp4s0',channel=36,width_mhz=80,dhcp=True,dhcp_running=True,stations=0,rules_present=5,rules_expected=5,artemis='10.77.77.1:48989') if self.active else {'active':False}
-    def start(self,r,secret): assert r.channel==36; self.active=True; return self.status()
+    def start(self,r,secret):
+        if r.service=='custom': raise RuntimeError('Puertos personalizados no autorizados: tcp/8001.')
+        assert r.channel==36; self.active=True; return self.status()
     def stop(self): self.active=False; return self.status()
 
 class TrayWindow(Window):
@@ -43,7 +45,10 @@ def check_window():
         raise RuntimeError('worker still busy')
     idle(); assert w.interface.currentData()=='wlp4s0'
     assert w.port.findData('steam')>=0 and w.port.itemData(w.port.count()-1)=='custom'
+    w.channel.setEditText('36'); w.port.setCurrentIndex(-1); w.action.click()
+    assert w.error.isVisible() and 'Selecciona un servicio' in w.error.text()
     w.port.setCurrentIndex(w.port.findData('custom'))
+    w.action.click(); assert 'requiere de 1 a 16' in w.error.text()
     def fill_sheet():
         sheet=app.activeModalWidget(); box=sheet.findChild(W.QSpinBox)
         buttons={b.text():b for b in sheet.findChildren(W.QPushButton)}
@@ -52,6 +57,11 @@ def check_window():
         sheet.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.StandardButton.Save).click()
     QTimer.singleShot(0,fill_sheet); w.edit_ports()
     assert w.custom==('tcp/8001',)
+    w.password.setText('test-only-pass'); w.action.click(); idle()
+    assert w.error.isVisible() and 'no autorizados: tcp/8001' in w.error.text()
+    w.poll(); QtTest.QTest.qWait(150)
+    assert w.error.isVisible()
+    if target:=environ.get('TCV_ERROR_SCREENSHOT'): assert w.grab().save(target)
     w.port.setCurrentIndex(w.port.findData(48989)); w.channel.setEditText('36'); w.scan.click(); idle()
     assert '149' in w.summary.text() and w.channel.currentText()=='36'
     w.timer.stop()
@@ -97,7 +107,7 @@ def check_window():
     w.tray_profiles.actions()[0].trigger(); idle()
     assert w.channel.currentText()=='36' and not w.password.text() and not w.client.active
     w.close(); w.tray_start.trigger()
-    assert w.isVisible() and not w.client.active and 'contraseña' in w.summary.text()
+    assert w.isVisible() and not w.client.active and 'contraseña' in w.error.text()
     assert w.tray is not None
     w.showMinimized(); QtTest.QTest.qWait(30); assert not w.isVisible()
     w.tray_open.trigger(); assert w.isVisible() and not w.isMinimized()

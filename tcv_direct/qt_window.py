@@ -64,6 +64,7 @@ class Window(W.QMainWindow):
         tools=W.QHBoxLayout(); self.scan=W.QPushButton('Buscar canales'); self.action=W.QPushButton('Activar'); self.action.setDefault(True); self.action.setObjectName('primary')
         tools.addWidget(self.scan); tools.addStretch(); tools.addWidget(self.action); layout.addLayout(tools)
         self.summary=W.QLabel('Buscando adaptadores…'); self.summary.setObjectName('scanSummary'); self.summary.setWordWrap(True); self.summary.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse); layout.addWidget(self.summary)
+        self.error=W.QLabel(); self.error.setObjectName('errorMessage'); self.error.setTextFormat(C.Qt.TextFormat.PlainText); self.error.setWordWrap(True); self.error.hide(); layout.addWidget(self.error)
         self.details=W.QPlainTextEdit(); self.details.setReadOnly(True); self.details.setMaximumHeight(92); self.details.hide(); layout.addWidget(self.details)
         self.more=W.QCheckBox('Detalles del escaneo'); self.more.toggled.connect(self.details.setVisible); layout.addWidget(self.more); layout.addStretch()
         self.statusBar().showMessage('Consultando estado…')
@@ -77,6 +78,7 @@ class Window(W.QMainWindow):
 
     def run(self, fn, callback):
         if self.job: return
+        self.clear_error()
         self.generation+=1
         job=Job(fn,self); self.job=job; self.update_buttons()
         job.result.connect(lambda result,error: self.finished(callback,result,error))
@@ -86,7 +88,7 @@ class Window(W.QMainWindow):
         self.job=None
         if error:
             self.statusBar().showMessage(error)
-            self.summary.setText(error)
+            self.show_error(error)
         else: callback(result)
         self.update_buttons()
 
@@ -214,6 +216,12 @@ class Window(W.QMainWindow):
         req=Request(self.interface.currentData() or '',self.ssid.text(),self.band.currentText(),int(self.channel.currentText()),int(self.width.currentText()),choice if service=='sunshine' else 0,self.dhcp.isChecked(),service,self.custom if service=='custom' else ()); req.validate()
         return req
 
+    def show_error(self, message):
+        self.error.setText('Error: '+message); self.error.show()
+
+    def clear_error(self):
+        self.error.clear(); self.error.hide()
+
     def service_selected(self,_index):
         if self.port.currentData()=='custom': self.edit_ports()
 
@@ -224,12 +232,12 @@ class Window(W.QMainWindow):
         row=W.QHBoxLayout(); protocol=W.QComboBox(); protocol.addItems(['TCP','UDP']); row.addWidget(protocol)
         port=W.QSpinBox(); port.setRange(1,65535); port.setValue(8000); row.addWidget(port,1)
         add=W.QPushButton('Agregar'); row.addWidget(add); remove=W.QPushButton('Quitar seleccionado'); row.addWidget(remove); layout.addLayout(row)
-        message=W.QLabel(); message.setWordWrap(True); layout.addWidget(message)
+        message=W.QLabel(); message.setObjectName('errorMessage'); message.setWordWrap(True); layout.addWidget(message)
         buttons=W.QDialogButtonBox(W.QDialogButtonBox.StandardButton.Save|W.QDialogButtonBox.StandardButton.Cancel); layout.addWidget(buttons)
         def values(): return [items.item(i).text() for i in range(items.count())]
         def valid(entries):
             try: return custom_ports(entries)
-            except ValueError as exc: message.setText(str(exc)); return None
+            except ValueError as exc: message.setText('Error: '+str(exc)); return None
         def append():
             entry=f'{protocol.currentText().lower()}/{port.value()}'
             if valid(values()+[entry]): items.addItem(entry); message.clear()
@@ -241,16 +249,17 @@ class Window(W.QMainWindow):
         buttons.accepted.connect(save); buttons.rejected.connect(sheet.reject); sheet.exec(); sheet.deleteLater()
 
     def toggle(self):
+        self.clear_error()
         if self.current.get('active') or 'ssid' in self.current:
             self.statusBar().showMessage('Deteniendo…'); self.run(self.client.stop,self.stopped); return
         try:
             req=self.request_from_form()
         except (ValueError,TypeError) as exc:
             if not self.isVisible(): self.open_window()
-            self.summary.setText(f'Revisa adaptador, canal y puerto: {exc}'); return
+            self.show_error(str(exc)); return
         secret=self.password.text()
         if not secret:
-            self.open_window(); self.password.setFocus(); self.summary.setText('Ingresa la contraseña Wi‑Fi y pulsa Activar.'); return
+            self.open_window(); self.password.setFocus(); self.show_error('Ingresa la contraseña Wi‑Fi y pulsa Activar.'); return
         self.reveal.setChecked(False)
         def started(s): self.active_key=secret; self.active_ssid=s.get('ssid'); self.display_status(s)
         self.statusBar().showMessage('Activando…'); self.run(lambda:self.client.start(req,secret),started)
@@ -269,7 +278,7 @@ class Window(W.QMainWindow):
         if self.qr_image.isVisible():
             self.hide_qr(); return
         try: rows=matrix(self.current['ssid'],self.active_key)
-        except (ValueError,RuntimeError,KeyError) as exc: self.summary.setText(str(exc)); return
+        except (ValueError,RuntimeError,KeyError) as exc: self.show_error(str(exc)); return
         scale=max(4,220//len(rows)); image=G.QImage(scale*len(rows),scale*len(rows),G.QImage.Format.Format_RGB32); image.fill(C.Qt.GlobalColor.white)
         painter=G.QPainter(image)
         for y,row in enumerate(rows):
@@ -354,14 +363,14 @@ class Window(W.QMainWindow):
 
     def save_current_profile(self):
         try: req=self.request_from_form()
-        except (ValueError,TypeError) as exc: self.summary.setText(str(exc)); return
+        except (ValueError,TypeError) as exc: self.show_error(str(exc)); return
         label,ok=W.QInputDialog.getText(self,'Guardar perfil','Nombre del perfil:',text=self.profile.currentData() or '')
         if not ok: return
         label=label.strip()
         if label in self.saved_profiles and W.QMessageBox.question(self,'Guardar perfil','¿Reemplazar el perfil existente?') != W.QMessageBox.StandardButton.Yes:
             return
         try: self.refresh_profiles(profiles.put(label,req),label)
-        except (ValueError,OSError) as exc: self.summary.setText(str(exc)); return
+        except (ValueError,OSError) as exc: self.show_error(str(exc)); return
         self.summary.setText(f'Perfil guardado: {label}. La contraseña no se guardó.')
 
     def hide_to_tray(self):
