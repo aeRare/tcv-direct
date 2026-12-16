@@ -25,11 +25,11 @@ class Window(W.QMainWindow):
         self.tray=None; self.exiting=False
         self.saved_profiles={}
         self.custom=()
-        self.manual_port=None
-        self.setWindowTitle('TCV Direct'); self.resize(680,540)
-        wrapper=W.QWidget(); self.setCentralWidget(wrapper)
-        layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(24,20,24,18); layout.setSpacing(14)
-        heading=W.QLabel('TCV Direct'); font=heading.font(); font.setPointSize(font.pointSize()+9); font.setBold(True); heading.setFont(font)
+        self.setWindowTitle('TCV Direct'); self.resize(650,445)
+        wrapper=W.QWidget(); self.scroll=W.QScrollArea(); self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(W.QFrame.Shape.NoFrame); self.scroll.setWidget(wrapper); self.setCentralWidget(self.scroll)
+        layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(14,10,14,8); layout.setSpacing(7)
+        heading=W.QLabel('TCV Direct'); font=heading.font(); font.setPointSize(font.pointSize()+3); font.setBold(True); heading.setFont(font)
         layout.addWidget(heading)
         subtitle=W.QLabel('Conecta tu tablet directamente a este PC, sin compartir Internet.'); subtitle.setObjectName('subtitle'); layout.addWidget(subtitle)
         profile_row=W.QHBoxLayout(); profile_row.addWidget(W.QLabel('Perfil'))
@@ -38,7 +38,7 @@ class Window(W.QMainWindow):
         layout.addLayout(profile_row)
         self.profile.activated.connect(lambda _: self.select_profile(self.profile.currentData()))
         self.save_profile.clicked.connect(self.save_current_profile)
-        self.network=W.QGroupBox('Conexión'); form=W.QFormLayout(self.network)
+        self.network=W.QGroupBox('Conexión'); form=W.QFormLayout(self.network); form.setVerticalSpacing(4)
         self.interface=W.QComboBox(); self.ssid=W.QLineEdit('TCV-Direct'); self.password=W.QLineEdit(); self.password.setEchoMode(W.QLineEdit.EchoMode.Password)
         self.band=W.QComboBox(); self.width=W.QComboBox(); self.channel=W.QComboBox(); self.channel.setEditable(True)
         self.port=W.QComboBox(); self.port.setSizeAdjustPolicy(W.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon); self.port.setMinimumContentsLength(16)
@@ -180,13 +180,10 @@ class Window(W.QMainWindow):
             self.port.clear()
             for item in listeners: self.port.addItem(f'{item.program.title()} · {item.port}',item.port)
             if steam: self.port.addItem('Steam Remote Play / Steam Link · UDP 27031, 27036 · TCP 27036, 27037','steam')
-            self.add_manual_option()
             self.port.addItem('Personalizado…','custom')
             i=self.port.findData(port)
             if i>=0: self.port.setCurrentIndex(i)
-            elif isinstance(port,int):
-                self.manual_port=port; self.add_manual_option(); self.port.setCurrentIndex(self.port.findData('sunshine-manual'))
-            elif len(listeners)+int(steam)!=1: self.port.setCurrentIndex(-1)
+            elif port is not None or len(listeners)+int(steam)!=1: self.port.setCurrentIndex(-1)
             self.set_radio(radio)
             if rows is not None: self.show_scan(rows)
             if not scan: self.poll()
@@ -216,9 +213,7 @@ class Window(W.QMainWindow):
     def request_from_form(self):
         choice=self.port.currentData()
         if choice is None: raise ValueError('Selecciona un servicio')
-        if choice=='sunshine-manual':
-            if self.manual_port is None: raise ValueError('Indica el puerto base de Sunshine / Apollo')
-            choice=self.manual_port
+
         service='sunshine' if isinstance(choice,int) else choice
         req=Request(self.interface.currentData() or '',self.ssid.text(),self.band.currentText(),int(self.channel.currentText()),int(self.width.currentText()),choice if service=='sunshine' else 0,self.dhcp.isChecked(),service,self.custom if service=='custom' else ()); req.validate()
         return req
@@ -231,22 +226,6 @@ class Window(W.QMainWindow):
 
     def service_selected(self,_index):
         if self.port.currentData()=='custom': self.edit_ports()
-        elif self.port.currentData()=='sunshine-manual': self.edit_sunshine_port()
-
-    def add_manual_option(self):
-        label='Sunshine / Apollo · puerto base manual…'
-        if self.manual_port is not None: label=f'Sunshine / Apollo · {self.manual_port} (manual)…'
-        index=self.port.findData('sunshine-manual')
-        if index>=0: self.port.setItemText(index,label)
-        else: self.port.addItem(label,'sunshine-manual')
-
-    def edit_sunshine_port(self):
-        value,ok=W.QInputDialog.getInt(self,'Puerto base de Sunshine / Apollo',
-                                      'Puerto base (se aplicará el conjunto de puertos de Sunshine):',
-                                      self.manual_port or 47989,1024,65514)
-        if not ok: return
-        self.manual_port=value; self.add_manual_option(); self.clear_error()
-        self.summary.setText(f'Sunshine / Apollo · puerto base {value}. Se usará el conjunto de puertos del servicio.')
 
     def edit_ports(self):
         sheet=W.QDialog(self); sheet.setWindowTitle('Puertos personalizados'); layout=W.QVBoxLayout(sheet)
@@ -255,8 +234,11 @@ class Window(W.QMainWindow):
         row=W.QHBoxLayout(); protocol=W.QComboBox(); protocol.addItems(['TCP','UDP']); row.addWidget(protocol)
         port=W.QSpinBox(); port.setRange(1,65535); port.setValue(8000); row.addWidget(port,1)
         add=W.QPushButton('Agregar'); row.addWidget(add); remove=W.QPushButton('Quitar seleccionado'); row.addWidget(remove); layout.addLayout(row)
+        bulk_row=W.QHBoxLayout(); bulk=W.QLineEdit(); bulk.setPlaceholderText('tcp/48984, tcp/48989, udp/48998'); bulk_row.addWidget(bulk,1)
+        bulk_add=W.QPushButton('Agregar lista'); bulk_row.addWidget(bulk_add); layout.addLayout(bulk_row)
         message=W.QLabel(); message.setObjectName('errorMessage'); message.setWordWrap(True); layout.addWidget(message)
         buttons=W.QDialogButtonBox(W.QDialogButtonBox.StandardButton.Save|W.QDialogButtonBox.StandardButton.Cancel); layout.addWidget(buttons)
+        for button in sheet.findChildren(W.QPushButton): button.setAutoDefault(False)
         def values(): return [items.item(i).text() for i in range(items.count())]
         def valid(entries):
             try: return custom_ports(entries)
@@ -264,10 +246,16 @@ class Window(W.QMainWindow):
         def append():
             entry=f'{protocol.currentText().lower()}/{port.value()}'
             if valid(values()+[entry]): items.addItem(entry); message.clear()
+        def append_bulk():
+            import re
+            entries=[item.lower() for item in re.split(r'[,;\s]+',bulk.text().strip()) if item]
+            if entries and valid(values()+entries):
+                items.addItems(entries); bulk.clear(); message.clear()
         def save():
             result=valid(values())
             if result: self.custom=result; sheet.accept()
         add.clicked.connect(append)
+        bulk_add.clicked.connect(append_bulk); bulk.returnPressed.connect(append_bulk)
         remove.clicked.connect(lambda: items.takeItem(items.currentRow()) if items.currentRow()>=0 else None)
         buttons.accepted.connect(save); buttons.rejected.connect(sheet.reject); sheet.exec(); sheet.deleteLater()
 
@@ -302,7 +290,7 @@ class Window(W.QMainWindow):
             self.hide_qr(); return
         try: rows=matrix(self.current['ssid'],self.active_key)
         except (ValueError,RuntimeError,KeyError) as exc: self.show_error(str(exc)); return
-        scale=max(4,220//len(rows)); image=G.QImage(scale*len(rows),scale*len(rows),G.QImage.Format.Format_RGB32); image.fill(C.Qt.GlobalColor.white)
+        scale=max(3,156//len(rows)); image=G.QImage(scale*len(rows),scale*len(rows),G.QImage.Format.Format_RGB32); image.fill(C.Qt.GlobalColor.white)
         painter=G.QPainter(image)
         for y,row in enumerate(rows):
             for x,cell in enumerate(row):
@@ -339,7 +327,23 @@ class Window(W.QMainWindow):
             self.open_window()
 
     def open_window(self):
-        self.showNormal(); self.raise_(); self.activateWindow()
+        was_hidden=not self.isVisible() or self.isMinimized()
+        self.showNormal()
+        if was_hidden: self.place_near_tray()
+        self.raise_(); self.activateWindow()
+
+    def place_near_tray(self):
+        if not self.tray or not self.tray_available(): return
+        anchor=self.tray.geometry()
+        app=W.QApplication.instance()
+        if app.platformName().startswith('wayland'): return
+        screen=app.screenAt(anchor.center()) if anchor.isValid() else None
+        screen=screen or self.screen() or app.primaryScreen()
+        if not screen: return
+        area=screen.availableGeometry(); size=self.frameGeometry().size(); margin=10
+        x=anchor.right()-size.width()+1 if anchor.isValid() else area.right()-size.width()-margin+1
+        y=anchor.top()-size.height()-margin if anchor.isValid() and anchor.center().y()>area.center().y() else area.bottom()-size.height()-margin+1
+        self.move(max(area.left(),min(x,area.right()-size.width()+1)),max(area.top(),min(y,area.bottom()-size.height()+1)))
 
     def show_from_tray(self):
         self.open_window(); self.poll()
@@ -375,13 +379,12 @@ class Window(W.QMainWindow):
             self.set_radio(radio); self.band.setCurrentText(req.band); self.width.setCurrentText(str(req.width)); self.channel.setEditText(str(req.channel))
             choice=req.port if req.service=='sunshine' else req.service
             port_index=self.port.findData(choice)
-            if port_index<0 and req.service=='sunshine':
-                self.manual_port=req.port; self.add_manual_option(); port_index=self.port.findData('sunshine-manual')
             self.port.setCurrentIndex(port_index)
             self.custom=tuple(req.ports) if req.service=='custom' else self.custom
             self.ssid.setText(req.name); self.dhcp.setChecked(req.dhcp)
             self.reveal.setChecked(False); self.password.clear(); self.refresh_profiles(self.saved_profiles,label)
             self.summary.setText(f'Perfil seleccionado: {label}. No se ha activado el enlace.')
+            if port_index<0: self.show_error('El servicio guardado no se detectó. Actualiza el escaneo o elige otro servicio.')
         self.run(lambda:self.host.radio_options(req.interface),apply)
 
     def save_current_profile(self):
@@ -446,6 +449,6 @@ class Window(W.QMainWindow):
 def main():
     import os
     if os.geteuid()==0: raise SystemExit('La ventana debe abrirse como usuario normal.')
-    app=W.QApplication(sys.argv); apply_medianoche(app); window=Window(); window.show(); return app.exec()
+    app=W.QApplication(sys.argv); apply_medianoche(app); window=Window(); window.open_window(); return app.exec()
 
 if __name__=='__main__': raise SystemExit(main())

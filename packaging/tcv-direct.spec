@@ -1,6 +1,6 @@
 Name: tcv-direct
 Version: 0.2.0
-Release: 0.10.alpha%{?dist}
+Release: 0.11.alpha%{?dist}
 Summary: Dedicated Wi-Fi link for local TCV streaming
 License: LicenseRef-TCV-Direct-Private-Preview
 Source0: %{name}-%{version}.tar.gz

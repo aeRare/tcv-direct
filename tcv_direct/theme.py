@@ -10,13 +10,13 @@ COLORS = {
 }
 
 STYLE = '''
-QGroupBox { border: 1px solid #44516a; border-radius: 8px; margin-top: 13px; padding: 13px 10px 8px; }
+QGroupBox { border: 1px solid #44516a; border-radius: 8px; margin-top: 10px; padding: 8px 8px 5px; }
 QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; }
 QLabel#subtitle, QLabel#scanSummary { color: #b4bfd4; }
 QLabel#errorMessage { color: #ffb4b8; font-weight: bold; }
-QPushButton { padding: 7px 13px; border: 1px solid #566783; border-radius: 6px; }
+QPushButton { padding: 4px 9px; border: 1px solid #566783; border-radius: 6px; }
 QPushButton:hover { background: #34435b; }
-QPushButton:focus { border: 2px solid #b3c8ff; padding: 6px 12px; }
+QPushButton:focus { border: 2px solid #b3c8ff; padding: 3px 8px; }
 QPushButton#primary { background: #b3c8ff; color: #14223b; font-weight: bold; }
 QPushButton#primary:hover { background: #ccd9ff; }
 QPushButton#primary:focus { border-color: #ffffff; }
@@ -27,6 +27,9 @@ QStatusBar { background: #202b3d; color: #afe6c4; }
 
 def apply_medianoche(app):
     app.setStyle('Fusion')
+    font=app.font()
+    if font.pointSizeF()>10:
+        font.setPointSizeF(max(10,font.pointSizeF()-1)); app.setFont(font)
     palette = QtGui.QPalette()
     for role, color in COLORS.items():
         palette.setColor(getattr(QtGui.QPalette.ColorRole, role), QtGui.QColor(color))

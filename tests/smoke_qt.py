@@ -46,12 +46,7 @@ def check_window():
     idle(); assert w.interface.currentData()=='wlp4s0'
     assert w.port.findData('steam')>=0 and w.port.itemData(w.port.count()-1)=='custom'
     w.channel.setEditText('36'); w.port.setCurrentIndex(w.port.findData(48989))
-    detected=w.request_from_form()
-    w.port.setCurrentIndex(w.port.findData('sunshine-manual'))
-    with patch.object(W.QInputDialog,'getInt',return_value=(48989,True)):
-        w.service_selected(w.port.currentIndex())
-    assert w.request_from_form()==detected
-    w.scan.click(); idle(); assert w.port.currentData()=='sunshine-manual' and w.request_from_form()==detected
+    assert w.port.findData('sunshine-manual')<0 and w.request_from_form().port==48989
     w.channel.setEditText('36'); w.port.setCurrentIndex(-1); w.action.click()
     assert w.error.isVisible() and 'Selecciona un servicio' in w.error.text()
     w.port.setCurrentIndex(w.port.findData('custom'))
@@ -60,10 +55,12 @@ def check_window():
         sheet=app.activeModalWidget(); box=sheet.findChild(W.QSpinBox)
         buttons={b.text():b for b in sheet.findChildren(W.QPushButton)}
         buttons['Agregar'].click(); box.setValue(8001); buttons['Agregar'].click()
+        field=next(f for f in sheet.findChildren(W.QLineEdit) if f.placeholderText())
+        field.setText('TCP/48989, udp/48998; udp/49000'); buttons['Agregar lista'].click()
         sheet.findChild(W.QListWidget).setCurrentRow(0); buttons['Quitar seleccionado'].click()
         sheet.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.StandardButton.Save).click()
     QTimer.singleShot(0,fill_sheet); w.edit_ports()
-    assert w.custom==('tcp/8001',)
+    assert w.custom==('tcp/8001','tcp/48989','udp/48998','udp/49000')
     w.password.setText('test-only-pass'); w.action.click(); idle()
     assert w.error.isVisible() and 'no autorizados: tcp/8001' in w.error.text()
     w.poll(); QtTest.QTest.qWait(150)
@@ -96,6 +93,7 @@ def check_window():
     w.reveal.click()
     assert not w.qr_image.isVisible()
     w.qr.click(); assert w.qr_image.isVisible() and not w.qr_image.pixmap().isNull()
+    assert w.qr_image.pixmap().width()<=160
     assert not any(dialog.isVisible() for dialog in w.findChildren(W.QDialog))
     w.qr.click(); assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull()
     w.qr.click()
