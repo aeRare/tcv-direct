@@ -17,7 +17,7 @@ class Job(C.QThread):
         except Exception as exc: self.result.emit(None,str(exc))
 
 class Window(W.QMainWindow):
-    compact_height=390
+    initial_height=540
     details_height=96
 
     def __init__(self, host=None, client=None):
@@ -28,7 +28,7 @@ class Window(W.QMainWindow):
         self.tray=None; self.exiting=False
         self.saved_profiles={}
         self.custom=()
-        self.setWindowTitle('TCV Direct'); self.resize(645,self.compact_height)
+        self.setWindowTitle('TCV Direct'); self.resize(645,self.initial_height)
         wrapper=W.QWidget(); self.setCentralWidget(wrapper)
         layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(10,8,10,6); layout.setSpacing(5)
         profile_row=W.QHBoxLayout(); self.profile=W.QComboBox()
@@ -67,9 +67,11 @@ class Window(W.QMainWindow):
             ('Servicio',self.port,service_row,'Sunshine/Apollo muestra el puerto base de cada instancia detectada; Steam Remote Play sirve a Steam Link. Personalizado solo abre los pares TCP/UDP que indiques.'),
         )
         for label,field,widget,hint in fields: form.addRow(self.help_label(label,field,hint),widget)
-        self.dhcp.setText('Asignar IP automáticamente ⓘ')
-        self.dhcp.setToolTip('Activado: la tablet recibe su IP por DHCP. Desactivado: configura en la tablet la IP estática indicada al activar el enlace. Ninguna opción comparte Internet.')
-        form.addRow('',self.dhcp)
+        dhcp_hint='Activado: la tablet recibe su IP por DHCP. Desactivado: configura en la tablet la IP estática indicada al activar el enlace. Ninguna opción comparte Internet.'
+        self.dhcp.setToolTip(dhcp_hint)
+        dhcp_row=W.QHBoxLayout(); dhcp_row.addWidget(self.dhcp); dhcp_row.addWidget(self.help_button('Asignar IP automáticamente',dhcp_hint)); dhcp_row.addStretch()
+        dhcp_widget=W.QWidget(); dhcp_row.setContentsMargins(0,0,0,0); dhcp_widget.setLayout(dhcp_row)
+        form.addRow('',dhcp_widget)
         body=W.QHBoxLayout(); body.addWidget(self.network,3)
         self.join=W.QGroupBox('Conecta la tablet'); join=W.QVBoxLayout(self.join)
         self.join_hint=W.QLabel('Activa el enlace para mostrar el QR y cómo conectar el cliente.'); self.join_hint.setWordWrap(True); join.addWidget(self.join_hint)
@@ -82,10 +84,10 @@ class Window(W.QMainWindow):
         tools.addWidget(self.scan); tools.addStretch(); tools.addWidget(self.action); layout.addLayout(tools)
         self.summary=W.QLabel('Buscando adaptadores…'); self.summary.setObjectName('scanSummary'); self.summary.setWordWrap(True); self.summary.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse); layout.addWidget(self.summary)
         self.error=W.QLabel(); self.error.setObjectName('errorMessage'); self.error.setTextFormat(C.Qt.TextFormat.PlainText); self.error.setWordWrap(True); self.error.hide(); layout.addWidget(self.error)
-        self.details=W.QPlainTextEdit(); self.details.setReadOnly(True); self.details.setFixedHeight(self.details_height); self.details.hide(); layout.addWidget(self.details)
-        self.more=W.QCheckBox('Detalles del escaneo ⓘ'); self.more.toggled.connect(self.toggle_details); layout.addWidget(self.more); layout.addStretch()
         scan_hint='Bloque: canales que ocupa el ancho elegido. Primarios: canales que puedes seleccionar dentro del bloque. Índice: solapamiento relativo estimado; más bajo es mejor. No mide el uso real del aire.'
-        self.more.setToolTip(scan_hint); self.details.setToolTip(scan_hint)
+        self.details=W.QPlainTextEdit(); self.details.setReadOnly(True); self.details.setFixedHeight(self.details_height)
+        self.details.setPlainText('Aún no hay resultados. Pulsa Buscar canales.'); self.details.setToolTip(scan_hint)
+        layout.addWidget(self.help_label('Detalles del escaneo',self.details,scan_hint)); layout.addWidget(self.details); layout.addStretch()
         self.qr.setToolTip('Muestra u oculta el QR de la red Wi‑Fi activa. El QR contiene la contraseña.')
         self.scan.setToolTip('Busca canales en la radio libre y actualiza los servicios detectados.')
         self.save_profile.setToolTip('Guarda los ajustes actuales con un nombre, sin la contraseña Wi‑Fi.')
@@ -98,28 +100,23 @@ class Window(W.QMainWindow):
         self.timer=C.QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(3500)
         self.update_buttons(); C.QTimer.singleShot(0,self.inventory)
 
-    @staticmethod
-    def help_label(text,field,hint):
-        label=W.QLabel(text+' ⓘ'); label.setBuddy(field)
-        label.setToolTip(hint); field.setToolTip(hint)
-        return label
+    def help_label(self,text,field,hint):
+        widget=W.QWidget(); row=W.QHBoxLayout(widget); row.setContentsMargins(0,0,0,0); row.setSpacing(3)
+        label=W.QLabel(text); label.setBuddy(field); label.setToolTip(hint); field.setToolTip(hint)
+        row.addWidget(label); row.addWidget(self.help_button(text,hint)); row.addStretch()
+        return widget
+
+    def help_button(self,text,hint):
+        button=W.QToolButton(); button.setText('ⓘ'); button.setAutoRaise(True)
+        button.setAccessibleName('Ayuda: '+text); button.setToolTip(hint)
+        button.clicked.connect(lambda: W.QMessageBox.information(self,text,hint))
+        return button
 
     def fit_content(self, preferred=None):
         self.centralWidget().layout().activate(); self.layout().activate()
-        base=self.compact_height+(self.details_height+10 if self.more.isChecked() else 0)
-        target=max(base,self.minimumSizeHint().height(),preferred or 0)
+        target=max(self.initial_height,self.minimumSizeHint().height(),preferred or 0)
         if self.height()!=target: self.resize(self.size().width(),target)
 
-    def toggle_details(self,visible):
-        if visible: self.height_before_details=self.height()
-        self.details.setVisible(visible)
-        if visible:
-            self.fit_content(self.height_before_details+self.details_height+5)
-        else:
-            C.QTimer.singleShot(0,self.restore_compact_height)
-
-    def restore_compact_height(self):
-        if not self.more.isChecked(): self.fit_content(getattr(self,'height_before_details',self.compact_height))
 
     def run(self, fn, callback):
         if self.job: return

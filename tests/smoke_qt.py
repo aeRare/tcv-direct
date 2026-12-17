@@ -44,9 +44,13 @@ def check_window():
             if not w.job: return
         raise RuntimeError('worker still busy')
     idle(); assert w.interface.currentData()=='wlp4s0'
-    labels=[label for label in w.findChildren(W.QLabel) if 'ⓘ' in label.text()]
-    assert len(labels)==8 and all(label.toolTip() and label.buddy().toolTip()==label.toolTip() for label in labels)
-    assert w.dhcp.toolTip() and 'Índice' in w.more.toolTip()
+    helps=[b for b in w.findChildren(W.QToolButton) if b.accessibleName().startswith('Ayuda: ')]
+    assert len(helps)==10 and all(b.toolTip() for b in helps)
+    with patch.object(W.QMessageBox,'information') as info:
+        for b in helps:
+            b.click(); info.assert_called_with(w,b.accessibleName().removeprefix('Ayuda: '),b.toolTip())
+    assert w.details.isVisible() and 'Pulsa Buscar canales' in w.details.toPlainText()
+    initial_height=w.height()
     assert w.port.findData('steam')>=0 and w.port.itemData(w.port.count()-1)=='custom'
     w.channel.setEditText('36'); w.port.setCurrentIndex(w.port.findData(48989))
     assert w.port.findData('sunshine-manual')<0 and w.request_from_form().port==48989
@@ -69,6 +73,7 @@ def check_window():
     if target:=environ.get('TCV_ERROR_SCREENSHOT'): assert w.grab().save(target)
     w.port.setCurrentIndex(w.port.findData(48989)); w.channel.setEditText('36'); w.scan.click(); idle()
     assert '149' in w.summary.text() and w.channel.currentText()=='36'
+    assert 'Bloque' in w.details.toPlainText() and w.height()==initial_height
     w.timer.stop()
     w.interface.showPopup()
     QtTest.QTest.qWait(20)
@@ -96,22 +101,15 @@ def check_window():
     w.qr.click(); assert w.qr_image.isVisible() and not w.qr_image.pixmap().isNull()
     assert w.qr_image.pixmap().width()<=160
     assert w.action.isVisible() and not w.findChildren(W.QScrollArea)
-    for control in (w.action,w.qr_image,w.more):
+    for control in (w.action,w.qr_image,w.qr_warning,w.details):
         assert w.rect().contains(control.mapTo(w,control.rect().bottomRight())), (control,w.size())
-    assert w.height()<=445, w.size()
-    def assert_expanded():
-        QtTest.QTest.qWait(20)
-        assert w.details.isVisible() and w.qr_image.isVisible()
-        assert w.qr_image.contentsRect().height()>=w.qr_image.pixmap().height()
-        for control in (w.details,w.qr_image,w.qr_warning,w.action):
-            assert w.rect().contains(control.mapTo(w,control.rect().bottomRight()))
-    compact=w.height(); w.more.click(); assert_expanded(); assert w.height()>compact
-    w.more.click(); QtTest.QTest.qWait(20); assert w.height()==compact
+    assert w.height()==initial_height and w.details.isVisible()
+    assert w.qr_image.contentsRect().height()>=w.qr_image.pixmap().height()
     assert not any(dialog.isVisible() for dialog in w.findChildren(W.QDialog))
     w.qr.click(); assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull()
-    w.more.click(); w.qr.click(); assert_expanded()
+    w.qr.click()
     if target:=environ.get('TCV_SCREENSHOT'): assert w.grab().save(target)
-    w.more.click()
+
     w.action.click(); idle(); assert w.action.text()=='Activar'
     assert not w.endpoint.text() and not w.qr.isEnabled()
     assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull() and not w.password.text()
