@@ -73,7 +73,7 @@ class Job(C.QThread):
 
 
 class Window(W.QMainWindow):
-    initial_height = 540
+    initial_height = 568
     details_height = 96
 
     def __init__(self, host=None, client=None):
@@ -273,7 +273,7 @@ class Window(W.QMainWindow):
         join.addWidget(self.qr)
         self.qr_panel = W.QWidget()
         qr_layout = W.QVBoxLayout(self.qr_panel)
-        qr_layout.setContentsMargins(0, 0, 0, 0)
+        qr_layout.setContentsMargins(0, 0, 0, 16)
         qr_layout.setSpacing(8)
         qr_layout.setSizeConstraint(W.QLayout.SizeConstraint.SetMinimumSize)
         self.qr_image = W.QLabel()
@@ -488,9 +488,9 @@ class Window(W.QMainWindow):
         )
         state = (
             (
-                tr("Tablet connected to Wi-Fi")
+                tr("Device connected to Wi-Fi")
                 if s.get("stations")
-                else tr("Network ready · waiting for tablet")
+                else tr("Network ready · waiting for device")
             )
             if ready
             else tr("Incomplete link · check DHCP and rules")
@@ -789,6 +789,7 @@ class Window(W.QMainWindow):
         )
 
     def hide_qr(self):
+        self.join_hint.setMinimumHeight(0)
         self.qr_image.clear()
         self.qr_image.hide()
 
@@ -819,6 +820,10 @@ class Window(W.QMainWindow):
 
         self.qr_panel.show()
         self.qr.setText(tr("Hide QR"))
+        # A wrapped label's minimum size does not reserve all its lines.
+        self.join_hint.setMinimumHeight(
+            max(0, self.join_hint.heightForWidth(self.join_hint.width()))
+        )
         self.fit_content(self.height())
 
     def tray_available(self):

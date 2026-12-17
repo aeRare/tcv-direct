@@ -212,7 +212,7 @@ def check_window():
     w.action.click()
     idle()
     assert w.qr.isEnabled() and w.statusBar().currentMessage() == tr(
-        "Network ready · waiting for tablet"
+        "Network ready · waiting for device"
     )
     assert w.endpoint.text() == tr("Artemis: {address}", address="10.77.77.1:48989")
     assert w.password.echoMode() == W.QLineEdit.EchoMode.Password and w.password.isReadOnly()
@@ -233,13 +233,17 @@ def check_window():
     assert w.qr_image.contentsRect().height() >= w.qr_image.pixmap().height()
     if environ.get("TCV_TEST_LARGE_QR_TEXT"):
         font = w.join.font()
-        font.setPointSize(16)
+        font.setPointSize(26)
         w.join.setFont(font)
+        w.join_hint.setFont(font)
+        w.qr.click()
+        w.qr.click()
         QtTest.QTest.qWait(50)
     assert not any(
         label.isVisible() and label.text() for label in w.qr_panel.findChildren(W.QLabel)
     ), "The QR panel should contain only the image, without a caption."
-    assert w.join.contentsRect().contains(w.qr_image.mapTo(w.join, w.qr_image.rect().bottomRight()))
+    bottom = w.qr_image.mapTo(w.join, w.qr_image.rect().bottomRight())
+    assert w.join.contentsRect().bottom() - bottom.y() >= 16, "QR needs clear space below it"
     assert not any(dialog.isVisible() for dialog in w.findChildren(W.QDialog))
     w.qr.click()
     assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull()
