@@ -331,7 +331,6 @@ class LinuxHost:
             "firewall-cmd",
             "--zone=block",
             f"--{action}-rich-rule={rule}",
-            *(["--timeout=30m"] if action == "add" else []),
             check=False,
         )
         if action == "query" and p.returncode in (0, 1) and p.stdout.strip() in ("yes", "no"):

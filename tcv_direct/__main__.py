@@ -129,7 +129,7 @@ def main(argv=None):
                         "On Android: static IP 10.77.77.2/24; if it requires a gateway, use 10.77.77.254."
                     )
                 )
-                print(tr("Streaming openings expire after 30 minutes; use stop when finished."))
+                print(tr("Use stop to close the link and remove its firewall rules."))
         return 0
     except (
         OSError,

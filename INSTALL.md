@@ -3,7 +3,7 @@
 TCV Direct is a private preview of version 0.2.0. The private RPM is expected as:
 
 ```text
-tcv-direct-0.2.0-0.20.alpha.noarch.rpm
+tcv-direct-0.2.0-0.21.alpha.noarch.rpm
 ```
 
 It is an unsigned private candidate, not a public release. Installing it only installs files and service definitions: it does not create an access point, start a session or enroll an account. Installation and enrollment are the only intended administrative steps.
@@ -47,7 +47,7 @@ The RPM refuses installation or removal while `/run/tcv-direct/session.json` is 
 From the directory containing the downloaded preview RPM:
 
 ```sh
-sudo dnf install ./tcv-direct-0.2.0-0.20.alpha.noarch.rpm
+sudo dnf install ./tcv-direct-0.2.0-0.21.alpha.noarch.rpm
 ```
 
 The package is unsigned. Verify the artifact through your normal local-file process; if your package policy requires a signature check exception for this single file, apply it only after verifying the digest. Installation registers the systemd unit, D-Bus activation/policy, desktop launcher and icon, and the three commands `tcv-direct`, `tcv-direct-desktop` and `tcv-direct-enroll`. The service is D-Bus activated; no manual enable step is required for normal use.
@@ -97,7 +97,7 @@ Launch **TCV Direct** from the desktop application menu, or run `tcv-direct-desk
 3. Press **Activate**. An authorized user should see no administrative password prompt. If a prompt appears, stop and check the enrollment and service rather than granting broader privileges.
 4. Join from the tablet with **Show QR** (or the passphrase), wait for the address, and connect with Artemis or Steam Link. The desktop shows the Artemis endpoint for Sunshine/Apollo; in DHCP mode the address is assigned automatically. Static recovery is `10.77.77.2/24`, with gateway `10.77.77.254` only if the client insists.
 5. Check `tcv-direct status` or the window status: access point active, zone `block`, expected rules present, client route on the access-point interface, and DHCP running when selected. Confirm the tablet is associated and test playback separately.
-6. Press **Stop** (or run `tcv-direct stop`). Verify `status` reports inactive, the session profile and owned rules are gone, and `ip -4 route show default` still uses your management/Ethernet interface. Owned firewall rules also expire after 30 minutes, but the access point and DHCP do not stop automatically.
+6. Press **Stop** (or run `tcv-direct stop`). Verify `status` reports inactive, the session profile and owned rules are gone, and `ip -4 route show default` still uses your management/Ethernet interface. The runtime rules have no independent timeout and are not written to permanent firewall configuration.
 
 For detailed operating rules, profiles, custom ports, language and troubleshooting, see [README.md](README.md).
 
@@ -131,13 +131,13 @@ git archive --prefix=tcv-direct-0.2.0/ HEAD | gzip > ~/rpmbuild/SOURCES/tcv-dire
 rpmbuild -bb packaging/tcv-direct.spec
 ```
 
-Use the exact reviewed commit or ref instead of `HEAD` when building a release candidate; the archive prefix must match `%setup` (`tcv-direct-0.2.0`). The spec's `Release` is `0.20.alpha`; on a host that defines `%{?dist}`, rpmbuild appends the distribution tag before `.noarch.rpm`. The expected private-preview filename without a host distribution suffix is `tcv-direct-0.2.0-0.20.alpha.noarch.rpm`.
+Use the exact reviewed commit or ref instead of `HEAD` when building a release candidate; the archive prefix must match `%setup` (`tcv-direct-0.2.0`). The spec's `Release` is `0.21.alpha`; on a host that defines `%{?dist}`, rpmbuild appends the distribution tag before `.noarch.rpm`. The expected private-preview filename without a host distribution suffix is `tcv-direct-0.2.0-0.21.alpha.noarch.rpm`.
 
 Verify the built package:
 
 ```sh
-rpm -qpl ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.20.alpha*.noarch.rpm
-rpm -qpR ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.20.alpha*.noarch.rpm
+rpm -qpl ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.21.alpha*.noarch.rpm
+rpm -qpR ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.21.alpha*.noarch.rpm
 ```
 
 Inspect payload paths and runtime requirements on the destination host. Verify digests with the RPM tooling, and report signature status separately: this private preview is unsigned, so a valid signature is not expected. Before packaging, run the checks in [docs/development.md](docs/development.md) from a fresh checkout or extracted source archive, including the unit suite and offscreen Qt smoke tests.
@@ -187,7 +187,7 @@ Do not delete `/run/tcv-direct/` to force a cleanup. If `stop` reports an incomp
 | Service unavailable, D-Bus client missing | Check `systemctl status tcv-direct.service`, `journalctl -u tcv-direct.service`, and installed D-Bus packages. Run clients as the normal user, not root. |
 | Adapter, channel or width unavailable | Interface must be NetworkManager-managed and disconnected, not the default route, with no conflicting `10.77.77.0/24` route. Radio must advertise AP mode and a non-DFS 20/40/80 MHz candidate; 6 GHz, DFS, 160 and 320 MHz are not supported. Check `iw phy` and `iw dev <iface> info`. |
 | Firewall or block-zone error | `firewalld` must be running with a restrictive `block` zone that is not shared with other interfaces or sources. Do not open ports or change Sunshine settings to bypass it. |
-| Rules missing after roughly 30 minutes | Session firewall rules (streaming and DHCP) have a 30-minute runtime timeout; the access point does not. Stop and activate again. |
+| Session rules are missing | A firewall reload or external changes can remove runtime rules. Stop and activate again. |
 | DHCP not assigning an address | Verify `dnsmasq` is installed and inspect the transient `tcv_<uuid>.service` logs in the journal; only one client is supported. Record failures before trying static recovery. |
 | Sunshine/Apollo or Steam not selectable | Detection requires local wildcard IPv4 listeners (and Steam's UDP 27036 discovery socket). An enrolled base port must still be detected at activation. Detection does not verify playback. |
 | Custom ports refused | Enable custom mode with the additive `sudo tcv-direct-enroll --allow-custom` on an existing single-account enrollment, or list exact `--custom-port` pairs. Input is validated as one 1–16 pair list. |

@@ -133,7 +133,7 @@
   "Stop": "Detener",
   "Stop the link and exit?": "¿Detener el enlace y salir?",
   "Stopping…": "Deteniendo…",
-  "Streaming openings expire after 30 minutes; use stop when finished.": "Las aperturas de streaming caducan a los 30 minutos; usa stop al terminar.",
+  "Use stop to close the link and remove its firewall rules.": "Usa stop para cerrar el enlace y quitar sus reglas de firewall.",
   "TCP and UDP ports": "Puertos TCP y UDP",
   "TCV Direct · link active": "TCV Direct · enlace activo",
   "TCV Direct · link inactive": "TCV Direct · enlace desactivado",

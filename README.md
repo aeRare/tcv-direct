@@ -2,7 +2,7 @@
 
 TCV Direct creates a temporary, dedicated Wi-Fi access point on one Linux Wi-Fi radio so a tablet or headset can connect directly to a PC for local game streaming. It targets Sunshine/Apollo with Artemis, Steam Remote Play with Steam Link, and explicit custom TCP/UDP ports.
 
-This is a private preview of version 0.2.0, packaged as `tcv-direct-0.2.0-0.20.alpha.noarch.rpm`. It is not a public release and does not deploy or publish anything.
+This is a private preview of version 0.2.0, packaged as `tcv-direct-0.2.0-0.21.alpha.noarch.rpm`. It is not a public release and does not deploy or publish anything.
 
 - Session lifecycle and component boundary: [docs/process.svg](docs/process.svg)
 - Development, tests and translations: [docs/development.md](docs/development.md)
@@ -11,7 +11,7 @@ This is a private preview of version 0.2.0, packaged as `tcv-direct-0.2.0-0.20.a
 ## What it does
 
 - Creates a temporary NetworkManager Wi-Fi access point profile with a random UUID, WPA2-PSK security, a manual `10.77.77.1/24` address and `never-default`.
-- Adds runtime `firewalld` rich rules in the `block` zone for the selected service, with a 30-minute timeout. Streaming rules are scoped to traffic from the tablet (`10.77.77.2`) to the host (or to the specific Steam discovery broadcasts); DHCP adds a UDP 67 rule in the same zone.
+- Adds runtime `firewalld` rich rules in the `block` zone for the selected service. Streaming rules are scoped to traffic from the tablet (`10.77.77.2`) to the host (or to the specific Steam discovery broadcasts); DHCP adds a UDP 67 rule in the same zone.
 - Optionally runs a transient `dnsmasq` unit that gives one client the address `10.77.77.2/24`, with no router and no DNS option. It is not a system-wide DHCP server.
 - Adds a per-session `nftables` forwarding guard for the access-point interface when DHCP or a non-Sunshine service is used. It does not enable NAT or Internet sharing.
 - Verifies what took effect after activation: active access point, channel, width, firewall zone, client route/source and unchanged default routes. A failed setup is rolled back.
@@ -142,7 +142,7 @@ The Qt window has a **Language** selector. English is the default; Spanish is su
 - Use a dedicated Wi-Fi adapter that is managed by NetworkManager, disconnected and not needed for management or Internet access. Keep Ethernet or another interface as the default route. Do not expect a single-radio device to provide upstream Wi-Fi and the access point at the same time.
 - Stop any previous TCV Direct session before activating a new one, upgrading or removing the package: `tcv-direct status`, then `tcv-direct stop` (or root recovery).
 - Use a new SSID and a temporary passphrase. Treat the QR as a credential: it contains the active SSID and passphrase. Show it only to the client you intend to connect, and close or stop the link when finished.
-- The session firewall rules (streaming and DHCP allowance) expire after 30 minutes by design. The access point, DHCP unit and isolation guard do not expire automatically. Check `status` and stop explicitly; if rules have expired, stop and activate again.
+- The session firewall rules (streaming and DHCP allowance) have no independent timeout. They are runtime-only; Stop removes the access point, DHCP unit, isolation guard and the session's own rules. A firewall reload can still remove runtime rules.
 - `stop` is idempotent and removes only resources recorded in the session state. If cleanup fails, the session record is retained for a retry; fix the reported problem and run `stop` again. Do not delete files under `/run/tcv-direct` manually, and do not uninstall while a session is registered.
 - Do not open additional standard streaming ports or weaken firewall/service permissions to make a test connect. Correct the enrollment or the radio/firewall preconditions instead.
 - Do not run the desktop or the whole CLI as root. Only installation, enrollment, and last-resort `sudo tcv-direct stop` are administrative actions.
@@ -160,7 +160,7 @@ Useful status fields: `active`, `ap`, `ssid`, `interface`, `channel`, `frequency
 | Adapter cannot be selected or start refuses the interface | Not NetworkManager-managed, not disconnected, used as default route, or subnet conflict | Use a dedicated interface in NetworkManager state disconnected; disconnect it from other networks; remove conflicting `10.77.77.0/24` routes; keep management on another interface. |
 | Channel/width rejected or activation rolls back | Radio does not advertise AP/non-DFS support for that combination, or negotiated channel/width differs | Check `iw phy` and `iw dev <iface> info`; choose a 20/40/80 MHz non-DFS candidate advertised by the radio. 6 GHz, DFS, 160 and 320 MHz are unsupported. Effective channel/width is verified at activation. |
 | Firewall rule error or “block zone” refusal | `firewalld` inactive, `block` zone not restrictive, or shared with other interfaces/sources | Restore a running firewalld with a `block` zone target `REJECT`/`%%REJECT%%` that does not list other interfaces or sources. Do not broaden zone access or open ports manually. |
-| `status` shows fewer rules than expected | Runtime rich rules reached their 30-minute timeout | Stop and activate again. The access point itself does not time out. |
+| `status` shows fewer rules than expected | Runtime rules are missing, for example after a firewall reload | Stop and activate again. |
 | Cleanup or stop failed | A NetworkManager, DHCP, firewall or `nftables` operation failed | Read the error and run `tcv-direct stop` again; the record is intentionally preserved. As a last resort use `sudo tcv-direct stop`. Never delete `/run/tcv-direct` state manually. |
 | DHCP does not provide an address | `dnsmasq` missing, transient unit failed, or more than one client | Ensure `dnsmasq` is installed; inspect the reported unit in the systemd journal; keep one client. DHCP offers only `10.77.77.2/24` with no gateway/DNS. If it fails, record the error and test static addressing only as a fallback. |
 | Service selector has no Sunshine/Apollo entry, or port denied | No matching wildcard IPv4 listener/base-port pattern, listener on loopback only, or port not enrolled/detected | Start the streaming server and confirm it listens on IPv4 all interfaces; use a detected instance (or `--port`/a profile in the CLI) with an enrolled base port that the service still detects. Detection does not prove playback. |
