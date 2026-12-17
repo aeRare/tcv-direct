@@ -5,7 +5,7 @@ Candidata privada. No es un lanzamiento público ni un paquete firmado. El RPM s
 **En MEI**, con el RPM descargado en `~/Downloads`:
 
 ```bash
-sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.11.alpha.noarch.rpm
+sudo dnf install ~/Downloads/tcv-direct-0.2.0-0.12.alpha.noarch.rpm
 sudo tcv-direct-enroll aerare 47989 48989
 ```
 
@@ -21,7 +21,7 @@ Configura el enlace y pulsa **Guardar como perfil…**. La ventana y la bandeja 
 
 ## Modo Personalizado
 
-Sunshine/Apollo se elige entre las instancias detectadas. En **Personalizado…** puedes pegar varios pares de protocolo y puerto (por ejemplo `tcp/48984, tcp/48989, udp/48998`) y pulsar **Agregar lista**. Se validan juntos y se abren exclusivamente los pares seleccionados. **Guardar como perfil…** conserva la selección.
+Sunshine/Apollo se elige entre las instancias detectadas. En **Personalizado…** pega los pares de protocolo y puerto (por ejemplo `tcp/48984, tcp/48989, udp/48998`), separados por líneas, comas o punto y coma, y pulsa **Guardar**. Para quitar una entrada, bórrala del texto. Se validan juntos y se abren exclusivamente los pares seleccionados. **Guardar como perfil…** conserva la selección.
 
 **En MEI**, para habilitarlo una sola vez sobre el alta existente: `sudo tcv-direct-enroll --allow-custom`. Conserva la cuenta, los puertos base, Steam y los permisos anteriores. La opción autoriza a la cuenta a abrir puertos TCP/UDP individuales del host hacia la tablet, exclusivamente durante la sesión en la interfaz dedicada. Luego se eligen en la ventana, sin más sudo ni autorizaciones por puerto. Solo añade lo necesario: la tablet podrá llegar a cualquier servicio que escuche en los puertos elegidos. Para una instalación que requiera una lista cerrada, no habilites el modo y utiliza `--custom-port` al dar el alta.
 

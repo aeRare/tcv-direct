@@ -28,8 +28,8 @@ QStatusBar { background: #202b3d; color: #afe6c4; }
 def apply_medianoche(app):
     app.setStyle('Fusion')
     font=app.font()
-    if font.pointSizeF()>10:
-        font.setPointSizeF(max(10,font.pointSizeF()-1)); app.setFont(font)
+    if font.pointSizeF()>9:
+        font.setPointSizeF(max(9,font.pointSizeF()-2)); app.setFont(font)
     palette = QtGui.QPalette()
     for role, color in COLORS.items():
         palette.setColor(getattr(QtGui.QPalette.ColorRole, role), QtGui.QColor(color))

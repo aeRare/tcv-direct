@@ -52,13 +52,11 @@ def check_window():
     w.port.setCurrentIndex(w.port.findData('custom'))
     w.action.click(); assert 'requiere de 1 a 16' in w.error.text()
     def fill_sheet():
-        sheet=app.activeModalWidget(); box=sheet.findChild(W.QSpinBox)
-        buttons={b.text():b for b in sheet.findChildren(W.QPushButton)}
-        buttons['Agregar'].click(); box.setValue(8001); buttons['Agregar'].click()
-        field=next(f for f in sheet.findChildren(W.QLineEdit) if f.placeholderText())
-        field.setText('TCP/48989, udp/48998; udp/49000'); buttons['Agregar lista'].click()
-        sheet.findChild(W.QListWidget).setCurrentRow(0); buttons['Quitar seleccionado'].click()
-        sheet.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.StandardButton.Save).click()
+        sheet=app.activeModalWidget(); field=sheet.findChild(W.QPlainTextEdit)
+        save=sheet.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.StandardButton.Save)
+        field.setPlainText('48989'); save.click()
+        assert sheet.isVisible() and not w.custom and 'Entrada inválida' in sheet.findChild(W.QLabel,'errorMessage').text()
+        field.clear(); app.clipboard().setText('tcp/8001\nTCP/48989, UDP 48998; udp/49000'); field.paste(); save.click()
     QTimer.singleShot(0,fill_sheet); w.edit_ports()
     assert w.custom==('tcp/8001','tcp/48989','udp/48998','udp/49000')
     w.password.setText('test-only-pass'); w.action.click(); idle()
@@ -94,6 +92,10 @@ def check_window():
     assert not w.qr_image.isVisible()
     w.qr.click(); assert w.qr_image.isVisible() and not w.qr_image.pixmap().isNull()
     assert w.qr_image.pixmap().width()<=160
+    assert w.action.isVisible() and not w.findChildren(W.QScrollArea)
+    for control in (w.action,w.qr_image,w.more):
+        assert w.rect().contains(control.mapTo(w,control.rect().bottomRight())), (control,w.size())
+    assert w.height()<=445, w.size()
     assert not any(dialog.isVisible() for dialog in w.findChildren(W.QDialog))
     w.qr.click(); assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull()
     w.qr.click()

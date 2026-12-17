@@ -7,7 +7,7 @@ from .linux import LinuxHost
 from .wifi_qr import matrix
 from .theme import apply_medianoche
 from . import profiles
-from .services import custom_ports
+from .services import parse_custom_text
 
 class Job(C.QThread):
     result=C.Signal(object,object)
@@ -25,13 +25,9 @@ class Window(W.QMainWindow):
         self.tray=None; self.exiting=False
         self.saved_profiles={}
         self.custom=()
-        self.setWindowTitle('TCV Direct'); self.resize(650,445)
-        wrapper=W.QWidget(); self.scroll=W.QScrollArea(); self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(W.QFrame.Shape.NoFrame); self.scroll.setWidget(wrapper); self.setCentralWidget(self.scroll)
-        layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(14,10,14,8); layout.setSpacing(7)
-        heading=W.QLabel('TCV Direct'); font=heading.font(); font.setPointSize(font.pointSize()+3); font.setBold(True); heading.setFont(font)
-        layout.addWidget(heading)
-        subtitle=W.QLabel('Conecta tu tablet directamente a este PC, sin compartir Internet.'); subtitle.setObjectName('subtitle'); layout.addWidget(subtitle)
+        self.setWindowTitle('TCV Direct'); self.resize(645,390)
+        wrapper=W.QWidget(); self.setCentralWidget(wrapper)
+        layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(10,8,10,6); layout.setSpacing(5)
         profile_row=W.QHBoxLayout(); profile_row.addWidget(W.QLabel('Perfil'))
         self.profile=W.QComboBox(); profile_row.addWidget(self.profile,1)
         self.save_profile=W.QPushButton('Guardar como perfil…'); profile_row.addWidget(self.save_profile)
@@ -53,7 +49,10 @@ class Window(W.QMainWindow):
         self.edit_service.clicked.connect(self.edit_ports)
         self.port.currentIndexChanged.connect(lambda _: self.edit_service.setVisible(self.port.currentData()=='custom'))
         self.edit_service.hide()
-        for label, widget in [('Adaptador',self.interface),('Nombre Wi‑Fi',self.ssid),('Contraseña',password_row),('Banda (GHz)',self.band),('Ancho (MHz)',self.width),('Canal',self.channel),('Servicio',service_row),('',self.dhcp)]: form.addRow(label,widget)
+        radio_row=W.QWidget(); radio_layout=W.QHBoxLayout(radio_row); radio_layout.setContentsMargins(0,0,0,0)
+        radio_layout.addWidget(self.band,1); radio_layout.addWidget(W.QLabel('Ancho (MHz)')); radio_layout.addWidget(self.width,1)
+        self.band.setAccessibleName('Banda en GHz'); self.width.setAccessibleName('Ancho en MHz')
+        for label, widget in [('Adaptador',self.interface),('Nombre Wi‑Fi',self.ssid),('Contraseña',password_row),('Banda (GHz)',radio_row),('Canal',self.channel),('Servicio',service_row),('',self.dhcp)]: form.addRow(label,widget)
         body=W.QHBoxLayout(); body.addWidget(self.network,3)
         self.join=W.QGroupBox('Conecta la tablet'); join=W.QVBoxLayout(self.join)
         self.join_hint=W.QLabel('Activa el enlace para mostrar el QR y cómo conectar el cliente.'); self.join_hint.setWordWrap(True); join.addWidget(self.join_hint)
@@ -229,34 +228,16 @@ class Window(W.QMainWindow):
 
     def edit_ports(self):
         sheet=W.QDialog(self); sheet.setWindowTitle('Puertos personalizados'); layout=W.QVBoxLayout(sheet)
-        hint=W.QLabel('Estos puertos se abren solo para el enlace activo. El modo Personalizado se autoriza una vez.'); hint.setWordWrap(True); layout.addWidget(hint)
-        items=W.QListWidget(); items.addItems(self.custom); layout.addWidget(items)
-        row=W.QHBoxLayout(); protocol=W.QComboBox(); protocol.addItems(['TCP','UDP']); row.addWidget(protocol)
-        port=W.QSpinBox(); port.setRange(1,65535); port.setValue(8000); row.addWidget(port,1)
-        add=W.QPushButton('Agregar'); row.addWidget(add); remove=W.QPushButton('Quitar seleccionado'); row.addWidget(remove); layout.addLayout(row)
-        bulk_row=W.QHBoxLayout(); bulk=W.QLineEdit(); bulk.setPlaceholderText('tcp/48984, tcp/48989, udp/48998'); bulk_row.addWidget(bulk,1)
-        bulk_add=W.QPushButton('Agregar lista'); bulk_row.addWidget(bulk_add); layout.addLayout(bulk_row)
+        hint=W.QLabel('Escribe o pega los puertos. Sepáralos por líneas, comas o punto y coma. Para quitar uno, bórralo del texto.'); hint.setWordWrap(True); layout.addWidget(hint)
+        editor=W.QPlainTextEdit('\n'.join(self.custom)); editor.setAccessibleName('Puertos TCP y UDP')
+        editor.setPlaceholderText('TCP/48984\nTCP/48989\nUDP 48998'); editor.setTabChangesFocus(True); layout.addWidget(editor)
+        sheet.resize(390,235)
         message=W.QLabel(); message.setObjectName('errorMessage'); message.setWordWrap(True); layout.addWidget(message)
         buttons=W.QDialogButtonBox(W.QDialogButtonBox.StandardButton.Save|W.QDialogButtonBox.StandardButton.Cancel); layout.addWidget(buttons)
-        for button in sheet.findChildren(W.QPushButton): button.setAutoDefault(False)
-        def values(): return [items.item(i).text() for i in range(items.count())]
-        def valid(entries):
-            try: return custom_ports(entries)
-            except ValueError as exc: message.setText('Error: '+str(exc)); return None
-        def append():
-            entry=f'{protocol.currentText().lower()}/{port.value()}'
-            if valid(values()+[entry]): items.addItem(entry); message.clear()
-        def append_bulk():
-            import re
-            entries=[item.lower() for item in re.split(r'[,;\s]+',bulk.text().strip()) if item]
-            if entries and valid(values()+entries):
-                items.addItems(entries); bulk.clear(); message.clear()
         def save():
-            result=valid(values())
-            if result: self.custom=result; sheet.accept()
-        add.clicked.connect(append)
-        bulk_add.clicked.connect(append_bulk); bulk.returnPressed.connect(append_bulk)
-        remove.clicked.connect(lambda: items.takeItem(items.currentRow()) if items.currentRow()>=0 else None)
+            try: self.custom=parse_custom_text(editor.toPlainText())
+            except ValueError as exc: message.setText('Error: '+str(exc)); editor.setFocus(); return
+            self.clear_error(); sheet.accept()
         buttons.accepted.connect(save); buttons.rejected.connect(sheet.reject); sheet.exec(); sheet.deleteLater()
 
     def toggle(self):
@@ -333,10 +314,9 @@ class Window(W.QMainWindow):
         self.raise_(); self.activateWindow()
 
     def place_near_tray(self):
-        if not self.tray or not self.tray_available(): return
-        anchor=self.tray.geometry()
         app=W.QApplication.instance()
         if app.platformName().startswith('wayland'): return
+        anchor=self.tray.geometry() if self.tray else C.QRect()
         screen=app.screenAt(anchor.center()) if anchor.isValid() else None
         screen=screen or self.screen() or app.primaryScreen()
         if not screen: return
@@ -449,6 +429,7 @@ class Window(W.QMainWindow):
 def main():
     import os
     if os.geteuid()==0: raise SystemExit('La ventana debe abrirse como usuario normal.')
-    app=W.QApplication(sys.argv); apply_medianoche(app); window=Window(); window.open_window(); return app.exec()
+    app=W.QApplication(sys.argv); app.setDesktopFileName('org.tcv.Direct1')
+    apply_medianoche(app); window=Window(); window.open_window(); return app.exec()
 
 if __name__=='__main__': raise SystemExit(main())

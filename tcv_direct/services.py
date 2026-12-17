@@ -37,3 +37,17 @@ def authorize_custom(policy, entries):
     if missing:
         raise PermissionError('Modo Personalizado no habilitado para estos puertos: '+', '.join(missing)
                               +'. Autoriza el modo una sola vez con tcv-direct-enroll --allow-custom.')
+
+
+def parse_custom_text(text):
+    """Accept one or more explicit protocol/port pairs; do not infer protocols."""
+    entries=[]
+    for part in re.split(r'[,;\n]+',text.strip()):
+        part=part.strip()
+        if not part: continue
+        match=re.fullmatch(r'(tcp|udp)\s*[/ :]+\s*([0-9]{1,5})',part,re.I)
+        if not match:
+            raise ValueError(f'Entrada inválida: {part[:60]}. Usa TCP/48989 o UDP 48998.')
+        entry=f'{match[1].lower()}/{match[2]}'
+        if entry not in entries: entries.append(entry)
+    return custom_ports(entries)
