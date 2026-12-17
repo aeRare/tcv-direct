@@ -17,6 +17,9 @@ class Job(C.QThread):
         except Exception as exc: self.result.emit(None,str(exc))
 
 class Window(W.QMainWindow):
+    compact_height=390
+    details_height=96
+
     def __init__(self, host=None, client=None):
         super().__init__()
         self.host,self.client=host or LinuxHost(),client or BusClient()
@@ -25,11 +28,12 @@ class Window(W.QMainWindow):
         self.tray=None; self.exiting=False
         self.saved_profiles={}
         self.custom=()
-        self.setWindowTitle('TCV Direct'); self.resize(645,390)
+        self.setWindowTitle('TCV Direct'); self.resize(645,self.compact_height)
         wrapper=W.QWidget(); self.setCentralWidget(wrapper)
         layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(10,8,10,6); layout.setSpacing(5)
-        profile_row=W.QHBoxLayout(); profile_row.addWidget(W.QLabel('Perfil'))
-        self.profile=W.QComboBox(); profile_row.addWidget(self.profile,1)
+        profile_row=W.QHBoxLayout(); self.profile=W.QComboBox()
+        profile_row.addWidget(self.help_label('Perfil', self.profile, 'Carga ajustes guardados sin activar el enlace. Configuración manual no carga un perfil; las contraseñas no se guardan.'))
+        profile_row.addWidget(self.profile,1)
         self.save_profile=W.QPushButton('Guardar como perfil…'); profile_row.addWidget(self.save_profile)
         layout.addLayout(profile_row)
         self.profile.activated.connect(lambda _: self.select_profile(self.profile.currentData()))
@@ -50,9 +54,22 @@ class Window(W.QMainWindow):
         self.port.currentIndexChanged.connect(lambda _: self.edit_service.setVisible(self.port.currentData()=='custom'))
         self.edit_service.hide()
         radio_row=W.QWidget(); radio_layout=W.QHBoxLayout(radio_row); radio_layout.setContentsMargins(0,0,0,0)
-        radio_layout.addWidget(self.band,1); radio_layout.addWidget(W.QLabel('Ancho (MHz)')); radio_layout.addWidget(self.width,1)
+        radio_layout.addWidget(self.band,1)
+        radio_layout.addWidget(self.help_label('Ancho (MHz)',self.width,'20 MHz ocupa menos espectro; 40 MHz es intermedio; 80 MHz ofrece más capacidad potencial pero se solapa con más canales. Solo se muestran los anchos disponibles para la banda elegida.'))
+        radio_layout.addWidget(self.width,1)
         self.band.setAccessibleName('Banda en GHz'); self.width.setAccessibleName('Ancho en MHz')
-        for label, widget in [('Adaptador',self.interface),('Nombre Wi‑Fi',self.ssid),('Contraseña',password_row),('Banda (GHz)',radio_row),('Canal',self.channel),('Servicio',service_row),('',self.dhcp)]: form.addRow(label,widget)
+        fields=(
+            ('Adaptador',self.interface,self.interface,'Es la radio Wi‑Fi que emitirá el enlace. El nombre describe el dispositivo y wlp… identifica su interfaz en Linux. Elige una radio libre.'),
+            ('Nombre Wi‑Fi',self.ssid,self.ssid,'Nombre de la red (SSID), tal como aparecerá en la tablet. No cambia el nombre de tu red doméstica.'),
+            ('Contraseña',self.password,password_row,'Clave de acceso a esta red Wi‑Fi. Mostrar la revela temporalmente. No se guarda en el perfil.'),
+            ('Banda (GHz)',self.band,radio_row,'5 GHz suele ofrecer más capacidad a corta distancia. 2,4 GHz puede llegar más lejos, pero suele compartir más espectro con otras redes.'),
+            ('Canal',self.channel,self.channel,'Número del canal primario dentro del bloque utilizado. Buscar canales propone uno según señal y solapamiento estimados; no cambia tu selección.'),
+            ('Servicio',self.port,service_row,'Sunshine/Apollo muestra el puerto base de cada instancia detectada; Steam Remote Play sirve a Steam Link. Personalizado solo abre los pares TCP/UDP que indiques.'),
+        )
+        for label,field,widget,hint in fields: form.addRow(self.help_label(label,field,hint),widget)
+        self.dhcp.setText('Asignar IP automáticamente ⓘ')
+        self.dhcp.setToolTip('Activado: la tablet recibe su IP por DHCP. Desactivado: configura en la tablet la IP estática indicada al activar el enlace. Ninguna opción comparte Internet.')
+        form.addRow('',self.dhcp)
         body=W.QHBoxLayout(); body.addWidget(self.network,3)
         self.join=W.QGroupBox('Conecta la tablet'); join=W.QVBoxLayout(self.join)
         self.join_hint=W.QLabel('Activa el enlace para mostrar el QR y cómo conectar el cliente.'); self.join_hint.setWordWrap(True); join.addWidget(self.join_hint)
@@ -65,8 +82,13 @@ class Window(W.QMainWindow):
         tools.addWidget(self.scan); tools.addStretch(); tools.addWidget(self.action); layout.addLayout(tools)
         self.summary=W.QLabel('Buscando adaptadores…'); self.summary.setObjectName('scanSummary'); self.summary.setWordWrap(True); self.summary.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse); layout.addWidget(self.summary)
         self.error=W.QLabel(); self.error.setObjectName('errorMessage'); self.error.setTextFormat(C.Qt.TextFormat.PlainText); self.error.setWordWrap(True); self.error.hide(); layout.addWidget(self.error)
-        self.details=W.QPlainTextEdit(); self.details.setReadOnly(True); self.details.setMaximumHeight(92); self.details.hide(); layout.addWidget(self.details)
-        self.more=W.QCheckBox('Detalles del escaneo'); self.more.toggled.connect(self.details.setVisible); layout.addWidget(self.more); layout.addStretch()
+        self.details=W.QPlainTextEdit(); self.details.setReadOnly(True); self.details.setFixedHeight(self.details_height); self.details.hide(); layout.addWidget(self.details)
+        self.more=W.QCheckBox('Detalles del escaneo ⓘ'); self.more.toggled.connect(self.toggle_details); layout.addWidget(self.more); layout.addStretch()
+        scan_hint='Bloque: canales que ocupa el ancho elegido. Primarios: canales que puedes seleccionar dentro del bloque. Índice: solapamiento relativo estimado; más bajo es mejor. No mide el uso real del aire.'
+        self.more.setToolTip(scan_hint); self.details.setToolTip(scan_hint)
+        self.qr.setToolTip('Muestra u oculta el QR de la red Wi‑Fi activa. El QR contiene la contraseña.')
+        self.scan.setToolTip('Busca canales en la radio libre y actualiza los servicios detectados.')
+        self.save_profile.setToolTip('Guarda los ajustes actuales con un nombre, sin la contraseña Wi‑Fi.')
         self.statusBar().showMessage('Consultando estado…')
         self.scan.clicked.connect(lambda: self.inventory(True)); self.action.clicked.connect(self.toggle); self.qr.clicked.connect(self.show_qr)
         self.interface.currentIndexChanged.connect(lambda _: self.capabilities()); self.band.currentIndexChanged.connect(lambda _: self.widths()); self.width.currentIndexChanged.connect(lambda _: self.channels())
@@ -75,6 +97,29 @@ class Window(W.QMainWindow):
         except (ValueError,OSError) as exc: self.summary.setText(str(exc))
         self.timer=C.QTimer(self); self.timer.timeout.connect(self.poll); self.timer.start(3500)
         self.update_buttons(); C.QTimer.singleShot(0,self.inventory)
+
+    @staticmethod
+    def help_label(text,field,hint):
+        label=W.QLabel(text+' ⓘ'); label.setBuddy(field)
+        label.setToolTip(hint); field.setToolTip(hint)
+        return label
+
+    def fit_content(self, preferred=None):
+        self.centralWidget().layout().activate(); self.layout().activate()
+        base=self.compact_height+(self.details_height+10 if self.more.isChecked() else 0)
+        target=max(base,self.minimumSizeHint().height(),preferred or 0)
+        if self.height()!=target: self.resize(self.size().width(),target)
+
+    def toggle_details(self,visible):
+        if visible: self.height_before_details=self.height()
+        self.details.setVisible(visible)
+        if visible:
+            self.fit_content(self.height_before_details+self.details_height+5)
+        else:
+            C.QTimer.singleShot(0,self.restore_compact_height)
+
+    def restore_compact_height(self):
+        if not self.more.isChecked(): self.fit_content(getattr(self,'height_before_details',self.compact_height))
 
     def run(self, fn, callback):
         if self.job: return
@@ -276,8 +321,9 @@ class Window(W.QMainWindow):
         for y,row in enumerate(rows):
             for x,cell in enumerate(row):
                 if cell: painter.fillRect(x*scale,y*scale,scale,scale,C.Qt.GlobalColor.black)
-        painter.end(); self.qr_image.setPixmap(G.QPixmap.fromImage(image)); self.qr_image.show()
+        painter.end(); self.qr_image.setPixmap(G.QPixmap.fromImage(image)); self.qr_image.setMinimumHeight(image.height()); self.qr_image.show()
         self.qr_warning.show(); self.qr.setText('Ocultar QR')
+        self.fit_content(self.height())
 
     def tray_available(self):
         return W.QSystemTrayIcon.isSystemTrayAvailable()

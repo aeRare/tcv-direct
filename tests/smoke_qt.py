@@ -44,6 +44,9 @@ def check_window():
             if not w.job: return
         raise RuntimeError('worker still busy')
     idle(); assert w.interface.currentData()=='wlp4s0'
+    labels=[label for label in w.findChildren(W.QLabel) if 'ⓘ' in label.text()]
+    assert len(labels)==8 and all(label.toolTip() and label.buddy().toolTip()==label.toolTip() for label in labels)
+    assert w.dhcp.toolTip() and 'Índice' in w.more.toolTip()
     assert w.port.findData('steam')>=0 and w.port.itemData(w.port.count()-1)=='custom'
     w.channel.setEditText('36'); w.port.setCurrentIndex(w.port.findData(48989))
     assert w.port.findData('sunshine-manual')<0 and w.request_from_form().port==48989
@@ -96,10 +99,19 @@ def check_window():
     for control in (w.action,w.qr_image,w.more):
         assert w.rect().contains(control.mapTo(w,control.rect().bottomRight())), (control,w.size())
     assert w.height()<=445, w.size()
+    def assert_expanded():
+        QtTest.QTest.qWait(20)
+        assert w.details.isVisible() and w.qr_image.isVisible()
+        assert w.qr_image.contentsRect().height()>=w.qr_image.pixmap().height()
+        for control in (w.details,w.qr_image,w.qr_warning,w.action):
+            assert w.rect().contains(control.mapTo(w,control.rect().bottomRight()))
+    compact=w.height(); w.more.click(); assert_expanded(); assert w.height()>compact
+    w.more.click(); QtTest.QTest.qWait(20); assert w.height()==compact
     assert not any(dialog.isVisible() for dialog in w.findChildren(W.QDialog))
     w.qr.click(); assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull()
-    w.qr.click()
+    w.more.click(); w.qr.click(); assert_expanded()
     if target:=environ.get('TCV_SCREENSHOT'): assert w.grab().save(target)
+    w.more.click()
     w.action.click(); idle(); assert w.action.text()=='Activar'
     assert not w.endpoint.text() and not w.qr.isEnabled()
     assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull() and not w.password.text()
