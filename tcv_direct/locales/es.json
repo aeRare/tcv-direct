@@ -141,7 +141,7 @@
   "Tablet static IP: {ip}.": "IP estática de la tablet: {ip}.",
   "Temporary WPA2 key: ": "Clave WPA2 temporal: ",
   "The QR code needs a printable name and key that do not end with a backslash.": "El QR necesita un nombre y una clave imprimibles que no terminen en barra invertida.",
-  "The QR contains the password. Show it only to people you want to connect.": "El QR contiene la contraseña. Muéstralo solo a quien quieras conectar.",
+  "QR contains the\nWi-Fi password.": "El QR contiene la\ncontraseña Wi-Fi.",
   "The TCV subnet overlaps an existing route": "La subred de TCV se solapa con una ruta existente",
   "The channel fixes which part of the band the network transmits on. Start with the one recommended at the place of use. If there are drops, try another block with less overlap and compare; the scan does not measure actual traffic.": "El canal fija en qué parte de la banda transmite la red. Empieza por el recomendado en el lugar de uso. Si hay cortes, prueba otro bloque con menor solapamiento y compara; el escaneo no mide tráfico real.",
   "The channel/width is not among this radio's non-DFS candidates": "El canal/ancho no está entre los candidatos no DFS de esta radio",

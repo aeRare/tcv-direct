@@ -231,6 +231,15 @@ def check_window():
         )
     assert w.height() == initial_height and w.details.isVisible()
     assert w.qr_image.contentsRect().height() >= w.qr_image.pixmap().height()
+    if environ.get("TCV_TEST_LARGE_QR_TEXT"):
+        font = w.join.font()
+        font.setPointSize(16)
+        w.join.setFont(font)
+        QtTest.QTest.qWait(50)
+    assert not w.qr_image.geometry().intersects(w.qr_warning.geometry()), (
+        w.qr_image.geometry(),
+        w.qr_warning.geometry(),
+    )
     assert not any(dialog.isVisible() for dialog in w.findChildren(W.QDialog))
     w.qr.click()
     assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull()
