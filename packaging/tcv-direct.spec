@@ -1,6 +1,6 @@
 Name: tcv-direct
 Version: 0.2.0
-Release: 0.15.alpha%{?dist}
+Release: 0.16.alpha%{?dist}
 Summary: Dedicated Wi-Fi link for local TCV streaming
 License: LicenseRef-TCV-Direct-Private-Preview
 Source0: %{name}-%{version}.tar.gz
@@ -21,9 +21,9 @@ Private preview of TCV Direct with a Qt desktop, CLI and narrowly scoped local D
 
 %install
 install -d %{buildroot}/usr/libexec/tcv-direct/tcv_direct %{buildroot}/usr/bin
-for f in __init__ __main__ broker client core dhcp discovery enroll linux profiles qt_window radio service services theme wifi_qr; do
-    install -m644 tcv_direct/$f.py %{buildroot}/usr/libexec/tcv-direct/tcv_direct/
-done
+install -m644 tcv_direct/*.py %{buildroot}/usr/libexec/tcv-direct/tcv_direct/
+install -d %{buildroot}/usr/libexec/tcv-direct/tcv_direct/locales
+install -m644 tcv_direct/locales/*.json %{buildroot}/usr/libexec/tcv-direct/tcv_direct/locales/
 install -m644 packaging/entry.py %{buildroot}/usr/libexec/tcv-direct/
 for pair in tcv-direct:cli tcv-direct-desktop:desktop tcv-direct-enroll:enroll; do
     printf '#!/bin/sh\nexec /usr/bin/python3 -I /usr/libexec/tcv-direct/entry.py %%s "$@"\n' "${pair#*:}" >"%{buildroot}/usr/bin/${pair%:*}"
@@ -37,7 +37,7 @@ install -D -m644 packaging/org.tcv.Direct1.svg %{buildroot}/usr/share/icons/hico
 
 %pre
 if [ -e /run/tcv-direct/session.json ]; then
-    printf 'Detén primero la sesión de TCV Direct.\n' >&2
+    printf 'Stop the TCV Direct session first.\n' >&2
     exit 1
 fi
 
@@ -48,7 +48,7 @@ fi
 %preun
 if [ "$1" -eq 0 ]; then
     if [ -e /run/tcv-direct/session.json ]; then
-        printf 'Detén primero la sesión de TCV Direct.\n' >&2
+        printf 'Stop the TCV Direct session first.\n' >&2
         exit 1
     fi
     /usr/bin/systemctl stop tcv-direct.service >/dev/null 2>&1 || :
@@ -58,7 +58,7 @@ fi
 /usr/bin/systemctl daemon-reload >/dev/null 2>&1 || :
 
 %files
-%doc INSTALL.md
+%doc README.md INSTALL.md docs
 /usr/bin/tcv-direct
 /usr/bin/tcv-direct-desktop
 /usr/bin/tcv-direct-enroll

@@ -1,152 +1,292 @@
 """Offscreen smoke for Qt; the network is simulated, widgets are native."""
+
 from os import environ
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from PySide6 import QtWidgets as W, QtTest
-from PySide6.QtCore import QTimer, QPointF
+
+from PySide6 import QtTest
+from PySide6 import QtWidgets as W
+from PySide6.QtCore import QPointF, QTimer
 from PySide6.QtGui import QEnterEvent
-from tcv_direct.qt_window import HelpHint, Window
-from tcv_direct.theme import apply_medianoche
+
 from tcv_direct.discovery import Listener
+from tcv_direct.i18n import configure, tr
+from tcv_direct.qt_window import HelpHint, Window
 from tcv_direct.radio import Candidate
+from tcv_direct.theme import apply_medianoche
+
 
 class Radio:
-    scans=0
-    def has_steam(self): return True
-    def adapters(self): return [('wlp4s0','MediaTek RZ608',True,True)]
-    def streaming_hosts(self): return [Listener('sunshine',1,48989)]
-    def radio_options(self,iface,**kwargs): return {'5':(20,40,80),'2.4':(20,)},59,0
-    def phy(self,iface): return ' * 2412 MHz [1]\n * 5745 MHz [149]\n * 5765 MHz [153]\n * 5785 MHz [157]\n * 5805 MHz [161]'
-    def scan_neighbors(self,iface): self.scans+=1; return []
-    def survey(self,*args):
-        return 2,[Candidate(149,(149,153,157,161),0,0,(149,153,157,161)),Candidate(36,(36,40,44,48),0.8,2,(36,40,44,48))]
+    scans = 0
+
+    def has_steam(self):
+        return True
+
+    def adapters(self):
+        return [("wlp4s0", "MediaTek RZ608", True, True)]
+
+    def streaming_hosts(self):
+        return [Listener("sunshine", 1, 48989)]
+
+    def radio_options(self, iface, **kwargs):
+        return {"5": (20, 40, 80), "2.4": (20,)}, 59, 0
+
+    def phy(self, iface):
+        return " * 2412 MHz [1]\n * 5745 MHz [149]\n * 5765 MHz [153]\n * 5785 MHz [157]\n * 5805 MHz [161]"
+
+    def scan_neighbors(self, iface):
+        self.scans += 1
+        return []
+
+    def survey(self, *args):
+        return 2, [
+            Candidate(149, (149, 153, 157, 161), 0, 0, (149, 153, 157, 161)),
+            Candidate(36, (36, 40, 44, 48), 0.8, 2, (36, 40, 44, 48)),
+        ]
+
 
 class Client:
-    active=False
+    active = False
+
     def status(self):
-        return dict(active=True,ssid='TCV-Direct',interface='wlp4s0',channel=36,width_mhz=80,dhcp=True,dhcp_running=True,stations=0,rules_present=5,rules_expected=5,artemis='10.77.77.1:48989') if self.active else {'active':False}
-    def start(self,r,secret):
-        if r.service=='custom': raise RuntimeError('Puertos personalizados no autorizados: tcp/8001.')
-        assert r.channel==36; self.active=True; return self.status()
-    def stop(self): self.active=False; return self.status()
+        return (
+            dict(
+                active=True,
+                ssid="TCV-Direct",
+                interface="wlp4s0",
+                channel=36,
+                width_mhz=80,
+                dhcp=True,
+                dhcp_running=True,
+                stations=0,
+                rules_present=5,
+                rules_expected=5,
+                artemis="10.77.77.1:48989",
+            )
+            if self.active
+            else {"active": False}
+        )
+
+    def start(self, r, secret):
+        if r.service == "custom":
+            raise RuntimeError("custom denied: tcp/8001.")
+        assert r.channel == 36
+        self.active = True
+        return self.status()
+
+    def stop(self):
+        self.active = False
+        return self.status()
+
 
 class TrayWindow(Window):
-    def tray_available(self): return True  # Offscreen Qt has no desktop tray host.
+    def tray_available(self):
+        return True  # Offscreen Qt has no desktop tray host.
+
 
 def main():
-    with TemporaryDirectory() as config, patch.dict(environ,{'XDG_CONFIG_HOME':config}):
+    with TemporaryDirectory() as config, patch.dict(environ, {"XDG_CONFIG_HOME": config}):
+        configure()
         check_window()
 
+
 def check_window():
-    app=W.QApplication([])
+    app = W.QApplication([])
     apply_medianoche(app)
-    assert app.palette().window().color().name()=='#161d2c'
-    w=TrayWindow(Radio(),Client()); w.show()
+    assert app.palette().window().color().name() == "#161d2c"
+    w = TrayWindow(Radio(), Client())
+    w.show()
+
     def idle():
         for _ in range(80):
             QtTest.QTest.qWait(25)
-            if not w.job: return
-        raise RuntimeError('worker still busy')
-    idle(); assert w.interface.currentData()=='wlp4s0'
-    helps=w.findChildren(HelpHint)
-    assert len(helps)==10 and all(b.accessibleDescription() for b in helps)
-    with patch.object(W.QToolTip,'showText') as info:
+            if not w.job:
+                return
+        raise RuntimeError("worker still busy")
+
+    idle()
+    assert w.interface.currentData() == "wlp4s0"
+    assert w.language.findData("es") >= 0 and w.language.findData("en") >= 0
+    assert w.language.currentData() == environ.get("TCV_DIRECT_LANG", "en")
+    assert w.action.text() == ("Activar" if w.language.currentData() == "es" else "Activate")
+    helps = w.findChildren(HelpHint)
+    assert len(helps) == 10 and all(b.accessibleDescription() for b in helps)
+    with patch.object(W.QToolTip, "showText") as info:
         for b in helps:
-            app.sendEvent(b,QEnterEvent(QPointF(),QPointF(),QPointF()))
-            assert ' '.join(info.call_args.args[1].split())==b.accessibleDescription()
-    assert w.details.isVisible() and 'Pulsa Buscar canales' in w.details.toPlainText()
-    initial_height=w.height()
-    assert w.port.findData('steam')>=0 and w.port.itemData(w.port.count()-1)=='custom'
-    w.channel.setEditText('36'); w.port.setCurrentIndex(w.port.findData(48989))
-    assert w.port.findData('sunshine-manual')<0 and w.request_from_form().port==48989
-    w.channel.setEditText('36'); w.port.setCurrentIndex(-1); w.action.click()
-    assert w.error.isVisible() and 'Selecciona un servicio' in w.error.text()
-    w.port.setCurrentIndex(w.port.findData('custom'))
-    w.action.click(); assert 'requiere de 1 a 16' in w.error.text()
+            app.sendEvent(b, QEnterEvent(QPointF(), QPointF(), QPointF()))
+            assert " ".join(info.call_args.args[1].split()) == b.accessibleDescription()
+    assert w.details.isVisible() and w.details.toPlainText() == tr(
+        "No results yet. Press Scan channels."
+    )
+    initial_height = w.height()
+    assert w.port.findData("steam") >= 0 and w.port.itemData(w.port.count() - 1) == "custom"
+    w.channel.setEditText("36")
+    w.port.setCurrentIndex(w.port.findData(48989))
+    assert w.port.findData("sunshine-manual") < 0 and w.request_from_form().port == 48989
+    w.channel.setEditText("36")
+    w.port.setCurrentIndex(-1)
+    w.action.click()
+    assert w.error.isVisible() and tr("Select a service") in w.error.text()
+    w.port.setCurrentIndex(w.port.findData("custom"))
+    w.action.click()
+    assert w.error.isVisible() and "16" in w.error.text()
+
     def fill_sheet():
-        sheet=app.activeModalWidget(); field=sheet.findChild(W.QPlainTextEdit)
-        save=sheet.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.StandardButton.Save)
-        field.setPlainText('48989'); save.click()
-        assert sheet.isVisible() and not w.custom and 'Entrada inválida' in sheet.findChild(W.QLabel,'errorMessage').text()
-        field.clear(); app.clipboard().setText('tcp/8001\nTCP/48989, UDP 48998; udp/49000'); field.paste(); save.click()
-    QTimer.singleShot(0,fill_sheet); w.edit_ports()
-    assert w.custom==('tcp/8001','tcp/48989','udp/48998','udp/49000')
-    w.password.setText('test-only-pass'); w.action.click(); idle()
-    assert w.error.isVisible() and 'no autorizados: tcp/8001' in w.error.text()
-    w.poll(); QtTest.QTest.qWait(150)
+        sheet = app.activeModalWidget()
+        field = sheet.findChild(W.QPlainTextEdit)
+        save = sheet.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.StandardButton.Save)
+        field.setPlainText("48989")
+        save.click()
+        assert (
+            sheet.isVisible()
+            and not w.custom
+            and "48989" in sheet.findChild(W.QLabel, "errorMessage").text()
+        )
+        field.clear()
+        app.clipboard().setText("tcp/8001\nTCP/48989, UDP 48998; udp/49000")
+        field.paste()
+        save.click()
+
+    QTimer.singleShot(0, fill_sheet)
+    w.edit_ports()
+    assert w.custom == ("tcp/8001", "tcp/48989", "udp/48998", "udp/49000")
+    w.password.setText("test-only-pass")
+    w.action.click()
+    idle()
+    assert w.error.isVisible() and "tcp/8001" in w.error.text()
+    w.poll()
+    QtTest.QTest.qWait(150)
     assert w.error.isVisible()
-    if target:=environ.get('TCV_ERROR_SCREENSHOT'): assert w.grab().save(target)
-    w.port.setCurrentIndex(w.port.findData(48989)); w.channel.setEditText('36'); w.scan.click(); idle()
-    assert '149' in w.summary.text() and w.channel.currentText()=='36'
-    assert 'Bloque' in w.details.toPlainText() and w.height()==initial_height
-    w.band.setCurrentText('2.4'); w.channel.setEditText('1')
-    w.recommend_button.click(); idle()
-    assert (w.band.currentText(),w.width.currentText(),w.channel.currentText())==('5','80','149')
-    assert w.host.scans==1 and not w.client.active and w.port.currentData()==48989
-    w.channel.setEditText('36')
+    if target := environ.get("TCV_ERROR_SCREENSHOT"):
+        assert w.grab().save(target)
+    w.port.setCurrentIndex(w.port.findData(48989))
+    w.channel.setEditText("36")
+    w.scan.click()
+    idle()
+    assert "149" in w.summary.text() and w.channel.currentText() == "36"
+    assert (
+        tr(
+            "Block {block} · primaries {primaries} · index {score}",
+            block="149, 153, 157, 161",
+            primaries="149, 153, 157, 161",
+            score="0.000",
+        )
+        in w.details.toPlainText()
+        and w.height() == initial_height
+    )
+    w.band.setCurrentText("2.4")
+    w.channel.setEditText("1")
+    w.recommend_button.click()
+    idle()
+    assert (w.band.currentText(), w.width.currentText(), w.channel.currentText()) == (
+        "5",
+        "80",
+        "149",
+    )
+    assert w.host.scans == 1 and not w.client.active and w.port.currentData() == 48989
+    w.channel.setEditText("36")
     w.timer.stop()
     w.interface.showPopup()
     QtTest.QTest.qWait(20)
     assert w.interface.view().isVisible()
     w.poll()
-    assert w.interface.isEnabled(), 'background status must not disable the form'
+    assert w.interface.isEnabled(), "background status must not disable the form"
     QtTest.QTest.qWait(150)
-    assert w.interface.view().isVisible(), 'background status closed the open picker'
-    w.interface.hidePopup(); w.activateWindow(); QtTest.QTest.qWait(30)
-    editor=w.channel.lineEdit(); editor.setFocus(); editor.setCursorPosition(1)
+    assert w.interface.view().isVisible(), "background status closed the open picker"
+    w.interface.hidePopup()
+    w.activateWindow()
+    QtTest.QTest.qWait(30)
+    editor = w.channel.lineEdit()
+    editor.setFocus()
+    editor.setCursorPosition(1)
     QtTest.QTest.qWait(20)
     assert editor.hasFocus()
-    w.poll(); QtTest.QTest.qWait(150)
-    assert editor.hasFocus() and editor.cursorPosition()==1 and editor.text()=='36'
-    w.password.setText('test-only-pass')
-    w.reveal.click(); assert w.password.echoMode()==W.QLineEdit.EchoMode.Normal
-    w.reveal.click(); assert w.password.echoMode()==W.QLineEdit.EchoMode.Password
-    w.action.click(); idle()
-    assert w.qr.isEnabled() and 'esperando' in w.statusBar().currentMessage()
-    assert w.endpoint.text()=='Artemis: 10.77.77.1:48989'
-    assert w.password.echoMode()==W.QLineEdit.EchoMode.Password and w.password.isReadOnly()
-    w.reveal.click(); assert w.password.displayText()=='test-only-pass'
+    w.poll()
+    QtTest.QTest.qWait(150)
+    assert editor.hasFocus() and editor.cursorPosition() == 1 and editor.text() == "36"
+    w.password.setText("test-only-pass")
+    w.reveal.click()
+    assert w.password.echoMode() == W.QLineEdit.EchoMode.Normal
+    w.reveal.click()
+    assert w.password.echoMode() == W.QLineEdit.EchoMode.Password
+    w.action.click()
+    idle()
+    assert w.qr.isEnabled() and w.statusBar().currentMessage() == tr(
+        "Network ready · waiting for tablet"
+    )
+    assert w.endpoint.text() == tr("Artemis: {address}", address="10.77.77.1:48989")
+    assert w.password.echoMode() == W.QLineEdit.EchoMode.Password and w.password.isReadOnly()
+    w.reveal.click()
+    assert w.password.displayText() == "test-only-pass"
     w.reveal.click()
     assert not w.qr_image.isVisible()
-    w.qr.click(); assert w.qr_image.isVisible() and not w.qr_image.pixmap().isNull()
-    assert w.qr_image.pixmap().width()<=160
-    assert w.action.isVisible() and not w.findChildren(W.QScrollArea)
-    for control in (w.action,w.qr_image,w.qr_warning,w.details):
-        assert w.rect().contains(control.mapTo(w,control.rect().bottomRight())), (control,w.size())
-    assert w.height()==initial_height and w.details.isVisible()
-    assert w.qr_image.contentsRect().height()>=w.qr_image.pixmap().height()
-    assert not any(dialog.isVisible() for dialog in w.findChildren(W.QDialog))
-    w.qr.click(); assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull()
     w.qr.click()
-    if target:=environ.get('TCV_SCREENSHOT'): assert w.grab().save(target)
+    assert w.qr_image.isVisible() and not w.qr_image.pixmap().isNull()
+    assert w.qr_image.pixmap().width() <= 160
+    assert w.action.isVisible() and not w.findChildren(W.QScrollArea)
+    for control in (w.action, w.qr_image, w.qr_warning, w.details):
+        assert w.rect().contains(control.mapTo(w, control.rect().bottomRight())), (
+            control,
+            w.size(),
+        )
+    assert w.height() == initial_height and w.details.isVisible()
+    assert w.qr_image.contentsRect().height() >= w.qr_image.pixmap().height()
+    assert not any(dialog.isVisible() for dialog in w.findChildren(W.QDialog))
+    w.qr.click()
+    assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull()
+    w.qr.click()
+    if target := environ.get("TCV_SCREENSHOT"):
+        assert w.grab().save(target)
 
-    w.action.click(); idle(); assert w.action.text()=='Activar'
+    w.action.click()
+    idle()
+    assert w.action.text() == tr("Activate")
     assert not w.endpoint.text() and not w.qr.isEnabled()
     assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull() and not w.password.text()
     from tcv_direct.profiles import profile_path
-    assert not w.tray_profiles.menuAction().isVisible()
-    w.password.setText('test-only-pass')
-    with patch.object(W.QInputDialog,'getText',return_value=('Oficina',True)):
-        w.save_profile.click()
-    assert w.profile.currentData()=='Oficina' and w.tray_profiles.menuAction().isVisible()
-    assert 'test-only-pass' not in profile_path().read_text()
-    w.channel.setEditText('149')
-    w.tray_profiles.actions()[0].trigger(); idle()
-    assert w.channel.currentText()=='36' and not w.password.text() and not w.client.active
-    w.close(); w.tray_start.trigger()
-    assert w.isVisible() and not w.client.active and 'contraseña' in w.error.text()
-    assert w.tray is not None
-    w.showMinimized(); QtTest.QTest.qWait(30); assert not w.isVisible()
-    w.tray_open.trigger(); assert w.isVisible() and not w.isMinimized()
-    w.close(); assert not w.isVisible() and w.tray.isVisible()
-    w.tray_open.trigger(); assert w.isVisible()
-    w.password.setText('test-only-pass'); w.tray_start.trigger(); idle()
-    assert w.tray_stop.isEnabled()
-    with patch.object(W.QMessageBox,'question',return_value=W.QMessageBox.StandardButton.No):
-        w.tray_exit.trigger(); assert w.client.active and w.isVisible()
-    with patch.object(W.QMessageBox,'question',return_value=W.QMessageBox.StandardButton.Yes):
-        w.tray_exit.trigger(); idle()
-    assert not w.client.active and not w.isVisible() and not w.tray.isVisible()
-    print('Qt Widgets: scan, activate, QR, stop, minimize/X to tray, reopen and exit (network and tray availability simulated)')
 
-if __name__=='__main__': main()
+    assert not w.tray_profiles.menuAction().isVisible()
+    w.password.setText("test-only-pass")
+    with patch.object(W.QInputDialog, "getText", return_value=("Oficina", True)):
+        w.save_profile.click()
+    assert w.profile.currentData() == "Oficina" and w.tray_profiles.menuAction().isVisible()
+    assert "test-only-pass" not in profile_path().read_text()
+    w.channel.setEditText("149")
+    w.tray_profiles.actions()[0].trigger()
+    idle()
+    assert w.channel.currentText() == "36" and not w.password.text() and not w.client.active
+    w.close()
+    w.tray_start.trigger()
+    assert (
+        w.isVisible()
+        and not w.client.active
+        and tr("Enter the Wi-Fi password and press Activate.") in w.error.text()
+    )
+    assert w.tray is not None
+    w.showMinimized()
+    QtTest.QTest.qWait(30)
+    assert not w.isVisible()
+    w.tray_open.trigger()
+    assert w.isVisible() and not w.isMinimized()
+    w.close()
+    assert not w.isVisible() and w.tray.isVisible()
+    w.tray_open.trigger()
+    assert w.isVisible()
+    w.password.setText("test-only-pass")
+    w.tray_start.trigger()
+    idle()
+    assert w.tray_stop.isEnabled()
+    with patch.object(W.QMessageBox, "question", return_value=W.QMessageBox.StandardButton.No):
+        w.tray_exit.trigger()
+        assert w.client.active and w.isVisible()
+    with patch.object(W.QMessageBox, "question", return_value=W.QMessageBox.StandardButton.Yes):
+        w.tray_exit.trigger()
+        idle()
+    assert not w.client.active and not w.isVisible() and not w.tray.isVisible()
+    print(
+        "Qt Widgets: scan, activate, QR, stop, minimize/X to tray, reopen and exit (network and tray availability simulated)"
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=TCV Direct
-Comment=Enlace Wi-Fi dedicado para streaming local
+Comment=Dedicated Wi-Fi link for local streaming
+Comment[es]=Enlace Wi-Fi dedicado para streaming local
 Exec=tcv-direct-desktop
 Icon=org.tcv.Direct1
 Terminal=false
