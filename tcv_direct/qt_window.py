@@ -280,11 +280,7 @@ class Window(W.QMainWindow):
         self.qr_image.setAlignment(C.Qt.AlignmentFlag.AlignCenter)
         self.qr_image.hide()
         qr_layout.addWidget(self.qr_image, alignment=C.Qt.AlignmentFlag.AlignHCenter)
-        self.qr_warning = W.QLabel(tr("QR contains the\nWi-Fi password."))
-        self.qr_warning.setAlignment(C.Qt.AlignmentFlag.AlignHCenter)
-        self.qr_warning.setSizePolicy(W.QSizePolicy.Policy.Preferred, W.QSizePolicy.Policy.Fixed)
-        self.qr_warning.hide()
-        qr_layout.addWidget(self.qr_warning)
+
         self.qr_panel.hide()
         join.addWidget(self.qr_panel)
         join.addStretch()
@@ -795,7 +791,7 @@ class Window(W.QMainWindow):
     def hide_qr(self):
         self.qr_image.clear()
         self.qr_image.hide()
-        self.qr_warning.hide()
+
         self.qr.setText(tr("Show QR"))
         self.qr_panel.hide()
 
@@ -820,7 +816,7 @@ class Window(W.QMainWindow):
         self.qr_image.setPixmap(G.QPixmap.fromImage(image))
         self.qr_image.setFixedSize(image.size())
         self.qr_image.show()
-        self.qr_warning.show()
+
         self.qr_panel.show()
         self.qr.setText(tr("Hide QR"))
         self.fit_content(self.height())

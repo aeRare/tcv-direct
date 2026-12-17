@@ -224,7 +224,7 @@ def check_window():
     assert w.qr_image.isVisible() and not w.qr_image.pixmap().isNull()
     assert w.qr_image.pixmap().width() <= 160
     assert w.action.isVisible() and not w.findChildren(W.QScrollArea)
-    for control in (w.action, w.qr_image, w.qr_warning, w.details):
+    for control in (w.action, w.qr_image, w.details):
         assert w.rect().contains(control.mapTo(w, control.rect().bottomRight())), (
             control,
             w.size(),
@@ -236,10 +236,10 @@ def check_window():
         font.setPointSize(16)
         w.join.setFont(font)
         QtTest.QTest.qWait(50)
-    assert not w.qr_image.geometry().intersects(w.qr_warning.geometry()), (
-        w.qr_image.geometry(),
-        w.qr_warning.geometry(),
-    )
+    assert not any(
+        label.isVisible() and label.text() for label in w.qr_panel.findChildren(W.QLabel)
+    ), "The QR panel should contain only the image, without a caption."
+    assert w.join.contentsRect().contains(w.qr_image.mapTo(w.join, w.qr_image.rect().bottomRight()))
     assert not any(dialog.isVisible() for dialog in w.findChildren(W.QDialog))
     w.qr.click()
     assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull()
