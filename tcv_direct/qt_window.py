@@ -1,5 +1,6 @@
 """Single-window Qt Widgets client. All writes go to the system service."""
 import sys
+from textwrap import fill
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 from .client import BusClient
 from .core import Request
@@ -8,6 +9,29 @@ from .wifi_qr import matrix
 from .theme import apply_medianoche
 from . import profiles
 from .services import parse_custom_text
+from .radio import parse_phy, recommend
+
+class HelpHint(W.QLabel):
+    def __init__(self,text,hint):
+        super().__init__('ⓘ'); self.hint=hint
+        self.setAccessibleName('Ayuda: '+text); self.setAccessibleDescription(hint)
+        self.setFocusPolicy(C.Qt.FocusPolicy.TabFocus)
+        self.setStyleSheet('color: #b3c8ff; padding: 0 3px')
+
+    def reveal(self):
+        W.QToolTip.showText(self.mapToGlobal(self.rect().bottomLeft()),fill(self.hint,54),self,self.rect(),12000)
+
+    def enterEvent(self,event):
+        super().enterEvent(event); self.reveal()
+
+    def leaveEvent(self,event):
+        W.QToolTip.hideText(); super().leaveEvent(event)
+
+    def focusInEvent(self,event):
+        super().focusInEvent(event); self.reveal()
+
+    def focusOutEvent(self,event):
+        W.QToolTip.hideText(); super().focusOutEvent(event)
 
 class Job(C.QThread):
     result=C.Signal(object,object)
@@ -32,7 +56,7 @@ class Window(W.QMainWindow):
         wrapper=W.QWidget(); self.setCentralWidget(wrapper)
         layout=W.QVBoxLayout(wrapper); layout.setContentsMargins(10,8,10,6); layout.setSpacing(5)
         profile_row=W.QHBoxLayout(); self.profile=W.QComboBox()
-        profile_row.addWidget(self.help_label('Perfil', self.profile, 'Carga ajustes guardados sin activar el enlace. Configuración manual no carga un perfil; las contraseñas no se guardan.'))
+        profile_row.addWidget(self.help_label('Perfil', self.profile, 'Usa un perfil si repites la misma configuración. Usa Configuración manual para ajustar los valores sin cargar un perfil. Elegirlo no inicia el enlace y no recupera la contraseña.'))
         profile_row.addWidget(self.profile,1)
         self.save_profile=W.QPushButton('Guardar como perfil…'); profile_row.addWidget(self.save_profile)
         layout.addLayout(profile_row)
@@ -55,19 +79,19 @@ class Window(W.QMainWindow):
         self.edit_service.hide()
         radio_row=W.QWidget(); radio_layout=W.QHBoxLayout(radio_row); radio_layout.setContentsMargins(0,0,0,0)
         radio_layout.addWidget(self.band,1)
-        radio_layout.addWidget(self.help_label('Ancho (MHz)',self.width,'20 MHz ocupa menos espectro; 40 MHz es intermedio; 80 MHz ofrece más capacidad potencial pero se solapa con más canales. Solo se muestran los anchos disponibles para la banda elegida.'))
+        radio_layout.addWidget(self.help_label('Ancho (MHz)',self.width,'El ancho determina cuánto espectro usa la red. Prueba 80 MHz si hay poca interferencia y necesitas más capacidad. Si el enlace fluctúa o hay muchas redes cercanas, prueba 40 o 20 MHz. Cambia una cosa a la vez y compara la estabilidad.'))
         radio_layout.addWidget(self.width,1)
         self.band.setAccessibleName('Banda en GHz'); self.width.setAccessibleName('Ancho en MHz')
         fields=(
-            ('Adaptador',self.interface,self.interface,'Es la radio Wi‑Fi que emitirá el enlace. El nombre describe el dispositivo y wlp… identifica su interfaz en Linux. Elige una radio libre.'),
-            ('Nombre Wi‑Fi',self.ssid,self.ssid,'Nombre de la red (SSID), tal como aparecerá en la tablet. No cambia el nombre de tu red doméstica.'),
-            ('Contraseña',self.password,password_row,'Clave de acceso a esta red Wi‑Fi. Mostrar la revela temporalmente. No se guarda en el perfil.'),
-            ('Banda (GHz)',self.band,radio_row,'5 GHz suele ofrecer más capacidad a corta distancia. 2,4 GHz puede llegar más lejos, pero suele compartir más espectro con otras redes.'),
-            ('Canal',self.channel,self.channel,'Número del canal primario dentro del bloque utilizado. Buscar canales propone uno según señal y solapamiento estimados; no cambia tu selección.'),
-            ('Servicio',self.port,service_row,'Sunshine/Apollo muestra el puerto base de cada instancia detectada; Steam Remote Play sirve a Steam Link. Personalizado solo abre los pares TCP/UDP que indiques.'),
+            ('Adaptador',self.interface,self.interface,'Elige qué radio Wi‑Fi emitirá la red. Usa una marcada Libre y que no necesites para acceder a Internet. Si tienes varias, prueba la que dé mejor señal donde usarás el cliente.'),
+            ('Nombre Wi‑Fi',self.ssid,self.ssid,'Es el nombre que buscarás en el dispositivo que se conecta. Usa uno fácil de reconocer y distinto al de tus otras redes. Cambiarlo no mejora la velocidad.'),
+            ('Contraseña',self.password,password_row,'Protege el acceso a la red. Usa una clave larga y distinta de la de tu red habitual; el QR te evita escribirla en el cliente. La clave no se guarda en el perfil.'),
+            ('Banda (GHz)',self.band,radio_row,'Empieza por 5 GHz si estás cerca y quieres más capacidad. Considera 2,4 GHz si la señal cae con distancia u obstáculos o si tu cliente no admite 5 GHz. Compara la estabilidad donde vayas a usarlo.'),
+            ('Canal',self.channel,self.channel,'El canal fija en qué parte de la banda transmite la red. Empieza por el recomendado en el lugar de uso. Si hay cortes, prueba otro bloque con menor solapamiento y compara; el escaneo no mide tráfico real.'),
+            ('Servicio',self.port,service_row,'Elige la aplicación que recibirá conexiones en este PC. Si hay varias instancias del mismo servicio, distingue la tuya por su puerto base. Usa Personalizado solo si conoces los puertos TCP/UDP que necesita tu aplicación.'),
         )
         for label,field,widget,hint in fields: form.addRow(self.help_label(label,field,hint),widget)
-        dhcp_hint='Activado: la tablet recibe su IP por DHCP. Desactivado: configura en la tablet la IP estática indicada al activar el enlace. Ninguna opción comparte Internet.'
+        dhcp_hint='Déjalo activado si quieres que el cliente reciba su dirección automáticamente. Desactívalo solo si prefieres configurarla a mano con los valores que muestra el enlace. Esta opción no comparte Internet.'
         self.dhcp.setToolTip(dhcp_hint)
         dhcp_row=W.QHBoxLayout(); dhcp_row.addWidget(self.dhcp); dhcp_row.addWidget(self.help_button('Asignar IP automáticamente',dhcp_hint)); dhcp_row.addStretch()
         dhcp_widget=W.QWidget(); dhcp_row.setContentsMargins(0,0,0,0); dhcp_widget.setLayout(dhcp_row)
@@ -81,7 +105,8 @@ class Window(W.QMainWindow):
         self.qr_warning=W.QLabel('El QR contiene la contraseña. Muéstralo solo a quien quieras conectar.'); self.qr_warning.setWordWrap(True); self.qr_warning.hide(); join.addWidget(self.qr_warning); join.addStretch()
         body.addWidget(self.join,2); layout.addLayout(body)
         tools=W.QHBoxLayout(); self.scan=W.QPushButton('Buscar canales'); self.action=W.QPushButton('Activar'); self.action.setDefault(True); self.action.setObjectName('primary')
-        tools.addWidget(self.scan); tools.addStretch(); tools.addWidget(self.action); layout.addLayout(tools)
+        self.recommend_button=W.QPushButton('Seleccionar recomendados')
+        tools.addWidget(self.scan); tools.addWidget(self.recommend_button); tools.addStretch(); tools.addWidget(self.action); layout.addLayout(tools)
         self.summary=W.QLabel('Buscando adaptadores…'); self.summary.setObjectName('scanSummary'); self.summary.setWordWrap(True); self.summary.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse); layout.addWidget(self.summary)
         self.error=W.QLabel(); self.error.setObjectName('errorMessage'); self.error.setTextFormat(C.Qt.TextFormat.PlainText); self.error.setWordWrap(True); self.error.hide(); layout.addWidget(self.error)
         scan_hint='Bloque: canales que ocupa el ancho elegido. Primarios: canales que puedes seleccionar dentro del bloque. Índice: solapamiento relativo estimado; más bajo es mejor. No mide el uso real del aire.'
@@ -90,9 +115,11 @@ class Window(W.QMainWindow):
         layout.addWidget(self.help_label('Detalles del escaneo',self.details,scan_hint)); layout.addWidget(self.details); layout.addStretch()
         self.qr.setToolTip('Muestra u oculta el QR de la red Wi‑Fi activa. El QR contiene la contraseña.')
         self.scan.setToolTip('Busca canales en la radio libre y actualiza los servicios detectados.')
+        self.recommend_button.setToolTip('Escanea la radio y aplica una banda, un ancho y un canal compatibles. No activa el enlace ni guarda el perfil.')
         self.save_profile.setToolTip('Guarda los ajustes actuales con un nombre, sin la contraseña Wi‑Fi.')
         self.statusBar().showMessage('Consultando estado…')
         self.scan.clicked.connect(lambda: self.inventory(True)); self.action.clicked.connect(self.toggle); self.qr.clicked.connect(self.show_qr)
+        self.recommend_button.clicked.connect(lambda: self.inventory(True,apply_recommendation=True))
         self.interface.currentIndexChanged.connect(lambda _: self.capabilities()); self.band.currentIndexChanged.connect(lambda _: self.widths()); self.width.currentIndexChanged.connect(lambda _: self.channels())
         self.setup_tray()
         try: self.refresh_profiles(profiles.load())
@@ -107,10 +134,7 @@ class Window(W.QMainWindow):
         return widget
 
     def help_button(self,text,hint):
-        button=W.QToolButton(); button.setText('ⓘ'); button.setAutoRaise(True)
-        button.setAccessibleName('Ayuda: '+text); button.setToolTip(hint)
-        button.clicked.connect(lambda: W.QMessageBox.information(self,text,hint))
-        return button
+        return HelpHint(text,hint)
 
     def fit_content(self, preferred=None):
         self.centralWidget().layout().activate(); self.layout().activate()
@@ -141,6 +165,7 @@ class Window(W.QMainWindow):
         self.password.setReadOnly(bool(self.job) or active)
         self.reveal.setEnabled(not self.job and (not active or bool(self.active_key)))
         self.scan.setEnabled(not self.job and not active)
+        self.recommend_button.setEnabled(self.scan.isEnabled())
         self.profile.setEnabled(not self.job and not active)
         self.save_profile.setEnabled(not self.job and not active)
         self.action.setText('Detener' if active or 'ssid' in self.current else 'Activar')
@@ -199,21 +224,26 @@ class Window(W.QMainWindow):
                                'Enlace activo. El QR solo está disponible en la ventana que lo activó.')
         self.summary.setText(f"{s.get('ssid','')} · canal {s.get('channel')} · {s.get('width_mhz')} MHz")
 
-    def inventory(self, scan=False):
+    def inventory(self, scan=False, *, apply_recommendation=False):
         old=self.interface.currentData(); band=self.band.currentText(); width=self.width.currentText(); port=self.port.currentData()
         def fetch():
             devices=self.host.adapters(); listeners=self.host.streaming_hosts()
             iface=old if any(row[0]==old and row[2] for row in devices) else next((row[0] for row in devices if row[2] and row[3]),None)
-            radio=self.host.radio_options(iface) if iface else ({},0,0)
-            rows=None
-            if scan and iface:
+            selected=None; rows=None
+            if apply_recommendation:
+                if not iface: raise ValueError('Selecciona un adaptador Wi‑Fi libre para buscar recomendaciones')
+                phy=self.host.phy(iface); radio=self.host.radio_options(iface,phy=phy)
+                b,w,rows=recommend(parse_phy(phy),self.host.scan_neighbors(iface),radio[0]); selected=(b,w)
+            else:
+                radio=self.host.radio_options(iface) if iface else ({},0,0)
+            if scan and iface and not apply_recommendation:
                 opts=radio[0]; b=band if band in opts and opts[band] else next((k for k in ('5','2.4') if opts.get(k)),'')
                 if b:
                     w=int(width) if width.isdecimal() and int(width) in opts[b] else opts[b][-1]
                     rows=self.host.survey(iface,b,w)[1]
-            return devices,listeners,iface,radio,rows,self.host.has_steam()
+            return devices,listeners,iface,radio,rows,self.host.has_steam(),selected
         def loaded(data):
-            devices,listeners,iface,radio,rows,steam=data
+            devices,listeners,iface,radio,rows,steam,selected=data
             self.interface.blockSignals(True); self.interface.clear()
             for dev,product,ap,idle in devices:
                 self.interface.addItem(f'{product} ({dev}) · '+('Libre' if ap and idle else 'En uso' if ap else 'Sin AP'),dev)
@@ -226,7 +256,13 @@ class Window(W.QMainWindow):
             if i>=0: self.port.setCurrentIndex(i)
             elif port is not None or len(listeners)+int(steam)!=1: self.port.setCurrentIndex(-1)
             self.set_radio(radio)
+            if selected:
+                b,w=selected; self.band.setCurrentText(b); self.width.setCurrentText(str(w))
             if rows is not None: self.show_scan(rows)
+            if selected:
+                channel=rows[0].channel; self.channel.setEditText(str(channel))
+                self.refresh_profiles(self.saved_profiles)
+                self.summary.setText(f'Aplicado: {b} GHz · {w} MHz · canal {channel}. Estimación por señales cercanas; no mide ocupación ni velocidad.')
             if not scan: self.poll()
         self.run(fetch,loaded)
 

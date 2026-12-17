@@ -78,13 +78,16 @@ class LinuxHost:
 
     def survey(self, iface, band, width, *, scan=True):
         phy = self.phy(iface)
-        if scan and self.device(iface) != '30':
-            raise ValueError('Solo se escanea con la interfaz Wi-Fi desconectada; no se interrumpe una sesión')
         if width not in self.radio_options(iface, phy=phy)[0].get(band, ()):
             raise ValueError('La radio no anuncia candidatos para esa banda y ancho')
-        neighbors = parse_scan(self.nm('-t','-f','BSSID,FREQ,SIGNAL','device','wifi','list',
-                                       'ifname',iface,'--rescan','yes')) if scan else []
+        neighbors = self.scan_neighbors(iface) if scan else []
         return len(neighbors), rank(parse_phy(phy), neighbors, band, width)
+
+    def scan_neighbors(self,iface):
+        if self.device(iface) != '30':
+            raise ValueError('Solo se escanea con la interfaz Wi-Fi desconectada; no se interrumpe una sesión')
+        return parse_scan(self.nm('-t','-f','BSSID,FREQ,SIGNAL','device','wifi','list',
+                                  'ifname',iface,'--rescan','yes'))
 
     def routes(self):
         return {family: json.loads(self.run('ip',family,'-j','route','show','table','all','default').stdout)

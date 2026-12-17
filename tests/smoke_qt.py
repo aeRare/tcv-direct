@@ -3,17 +3,21 @@ from os import environ
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from PySide6 import QtWidgets as W, QtTest
-from PySide6.QtCore import QTimer
-from tcv_direct.qt_window import Window
+from PySide6.QtCore import QTimer, QPointF
+from PySide6.QtGui import QEnterEvent
+from tcv_direct.qt_window import HelpHint, Window
 from tcv_direct.theme import apply_medianoche
 from tcv_direct.discovery import Listener
 from tcv_direct.radio import Candidate
 
 class Radio:
+    scans=0
     def has_steam(self): return True
     def adapters(self): return [('wlp4s0','MediaTek RZ608',True,True)]
     def streaming_hosts(self): return [Listener('sunshine',1,48989)]
-    def radio_options(self,iface): return {'5':(20,40,80),'2.4':(20,)},59,0
+    def radio_options(self,iface,**kwargs): return {'5':(20,40,80),'2.4':(20,)},59,0
+    def phy(self,iface): return ' * 2412 MHz [1]\n * 5745 MHz [149]\n * 5765 MHz [153]\n * 5785 MHz [157]\n * 5805 MHz [161]'
+    def scan_neighbors(self,iface): self.scans+=1; return []
     def survey(self,*args):
         return 2,[Candidate(149,(149,153,157,161),0,0,(149,153,157,161)),Candidate(36,(36,40,44,48),0.8,2,(36,40,44,48))]
 
@@ -44,11 +48,12 @@ def check_window():
             if not w.job: return
         raise RuntimeError('worker still busy')
     idle(); assert w.interface.currentData()=='wlp4s0'
-    helps=[b for b in w.findChildren(W.QToolButton) if b.accessibleName().startswith('Ayuda: ')]
-    assert len(helps)==10 and all(b.toolTip() for b in helps)
-    with patch.object(W.QMessageBox,'information') as info:
+    helps=w.findChildren(HelpHint)
+    assert len(helps)==10 and all(b.accessibleDescription() for b in helps)
+    with patch.object(W.QToolTip,'showText') as info:
         for b in helps:
-            b.click(); info.assert_called_with(w,b.accessibleName().removeprefix('Ayuda: '),b.toolTip())
+            app.sendEvent(b,QEnterEvent(QPointF(),QPointF(),QPointF()))
+            assert ' '.join(info.call_args.args[1].split())==b.accessibleDescription()
     assert w.details.isVisible() and 'Pulsa Buscar canales' in w.details.toPlainText()
     initial_height=w.height()
     assert w.port.findData('steam')>=0 and w.port.itemData(w.port.count()-1)=='custom'
@@ -74,6 +79,11 @@ def check_window():
     w.port.setCurrentIndex(w.port.findData(48989)); w.channel.setEditText('36'); w.scan.click(); idle()
     assert '149' in w.summary.text() and w.channel.currentText()=='36'
     assert 'Bloque' in w.details.toPlainText() and w.height()==initial_height
+    w.band.setCurrentText('2.4'); w.channel.setEditText('1')
+    w.recommend_button.click(); idle()
+    assert (w.band.currentText(),w.width.currentText(),w.channel.currentText())==('5','80','149')
+    assert w.host.scans==1 and not w.client.active and w.port.currentData()==48989
+    w.channel.setEditText('36')
     w.timer.stop()
     w.interface.showPopup()
     QtTest.QTest.qWait(20)

@@ -82,3 +82,18 @@ def rank(phy: list[Channel], neighbors: list[Neighbor], band: str, width: int) -
         primary = min(primaries, key=lambda n: (scores[n], n))
         result.append(Candidate(primary, primaries, sum((a.signal/100)**2 * o for a, o in visible), len(visible), group))
     return sorted(result, key=lambda c: (c.score, c.channel))
+
+
+def recommend(phy, neighbors, options):
+    """Favor 5 GHz and more capacity when estimated overlap is comparable."""
+    choices=[]
+    for band,widths in options.items():
+        for width in widths:
+            rows=rank(phy,neighbors,band,width)
+            if rows:
+                # Small explicit preferences, in overlap-score units; not throughput.
+                cost=rows[0].score+(0.25 if band=='2.4' else 0)+{20:0.20,40:0.10,80:0}[width]
+                choices.append((cost,band!='5',-width,rows[0].channel,band,width,rows))
+    if not choices:
+        raise ValueError('No hay combinaciones de banda, ancho y canal disponibles')
+    return min(choices,key=lambda item:item[:4])[4:]
