@@ -19,14 +19,15 @@ def main():
 
         assert i18n.configure() == "en"
         picker = LanguagePicker()
-        assert picker.currentText() == "English"
+        assert picker.currentText() == "EN"
+        assert picker.itemText(picker.findData("es")) == "ES"
         picker.setCurrentIndex(picker.findData("es"))
         picker.activated.emit(picker.currentIndex())
         app.processEvents()
         assert i18n.current_language() == "en"
         assert i18n.configure() == "es"
         reopened = LanguagePicker()
-        assert reopened.currentText() == "Español"
+        assert reopened.currentText() == "ES"
         reopened.setCurrentIndex(reopened.findData("en"))
         reopened.activated.emit(reopened.currentIndex())
         assert i18n.configure() == "en"

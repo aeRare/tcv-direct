@@ -1,6 +1,6 @@
 """Keep a language change independent of active sessions and unsaved edits."""
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox
 
 from .i18n import catalogs, current_language, save_language, saved_language, tr
@@ -15,7 +15,9 @@ class LanguagePicker(QComboBox):
         self.setAccessibleName(tr("Language"))
         self.setToolTip(tr("Language"))
         for code, (name, _) in catalogs().items():
-            self.addItem(name, code)
+            self.addItem(code.upper(), code)
+            self.setItemData(self.count() - 1, name, Qt.ItemDataRole.ToolTipRole)
+            self.setItemData(self.count() - 1, name, Qt.ItemDataRole.AccessibleTextRole)
         self.setCurrentIndex(self.findData(current_language()))
         self.activated.connect(self.save)
 
