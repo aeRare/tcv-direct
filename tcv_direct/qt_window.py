@@ -73,7 +73,7 @@ class Job(C.QThread):
 
 
 class Window(W.QMainWindow):
-    initial_height = 568
+    initial_height = 588
     details_height = 96
 
     def __init__(self, host=None, client=None):
@@ -602,11 +602,13 @@ class Window(W.QMainWindow):
                 self.refresh_profiles(self.saved_profiles)
                 self.summary.setText(
                     tr(
-                        "Applied: {band} GHz · {width} MHz · channel {channel}. Estimate from nearby signals; does not measure occupancy or speed.",
+                        "Last recommendation: {band} GHz · {width} MHz · channel {channel}.",
                         band=b,
                         width=w,
                         channel=channel,
                     )
+                    + " "
+                    + tr("Activate uses the values currently shown in Connection.")
                 )
             if not scan:
                 self.poll()

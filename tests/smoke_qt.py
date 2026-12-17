@@ -11,8 +11,9 @@ from PySide6.QtGui import QEnterEvent
 
 from tcv_direct.discovery import Listener
 from tcv_direct.i18n import configure, tr
+from tcv_direct.profiles import profile_path
 from tcv_direct.qt_window import HelpHint, Window
-from tcv_direct.radio import Candidate
+from tcv_direct.radio import Candidate, Neighbor
 from tcv_direct.theme import apply_medianoche
 
 
@@ -36,7 +37,7 @@ class Radio:
 
     def scan_neighbors(self, iface):
         self.scans += 1
-        return []
+        return [Neighbor(5785, 90)]
 
     def survey(self, *args):
         return 2, [
@@ -71,6 +72,7 @@ class Client:
         if r.service == "custom":
             raise RuntimeError("custom denied: tcp/8001.")
         assert r.channel == 36
+        self.last_request = r
         self.active = True
         return self.status()
 
@@ -185,11 +187,21 @@ def check_window():
     idle()
     assert (w.band.currentText(), w.width.currentText(), w.channel.currentText()) == (
         "5",
-        "80",
+        "40",
         "149",
     )
     assert w.host.scans == 1 and not w.client.active and w.port.currentData() == 48989
+    assert not profile_path().exists()
+    w.width.setCurrentText("80")
     w.channel.setEditText("36")
+    assert w.summary.text().startswith(
+        tr(
+            "Last recommendation: {band} GHz · {width} MHz · channel {channel}.",
+            band="5",
+            width=40,
+            channel=149,
+        )
+    )
     w.timer.stop()
     w.interface.showPopup()
     QtTest.QTest.qWait(20)
@@ -216,6 +228,9 @@ def check_window():
     assert w.password.echoMode() == W.QLineEdit.EchoMode.Password
     w.action.click()
     idle()
+    sent = w.client.last_request
+    assert (sent.band, sent.width, sent.channel) == ("5", 80, 36)
+    assert not profile_path().exists(), "Activation must not save a profile"
     assert w.qr.isEnabled() and w.statusBar().currentMessage() == tr(
         "Network ready · waiting for device"
     )
@@ -261,7 +276,6 @@ def check_window():
     assert w.action.text() == tr("Activate")
     assert not w.endpoint.text() and not w.qr.isEnabled()
     assert not w.qr_image.isVisible() and w.qr_image.pixmap().isNull() and not w.password.text()
-    from tcv_direct.profiles import profile_path
 
     assert not w.tray_profiles.menuAction().isVisible()
     w.password.setText("test-only-pass")
