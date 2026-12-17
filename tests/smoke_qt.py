@@ -119,6 +119,11 @@ def check_window():
         "No results yet. Press Scan channels."
     )
     initial_height = w.height()
+    form_size = w.network.size()
+    w.show_error("Diagnostic detail " * 100)
+    QtTest.QTest.qWait(30)
+    assert w.network.size() == form_size, "A long error must not resize Connection"
+    w.clear_error()
     assert w.port.findData("steam") >= 0 and w.port.itemData(w.port.count() - 1) == "custom"
     w.channel.setEditText("36")
     w.port.setCurrentIndex(w.port.findData(48989))
@@ -126,10 +131,10 @@ def check_window():
     w.channel.setEditText("36")
     w.port.setCurrentIndex(-1)
     w.action.click()
-    assert w.error.isVisible() and tr("Select a service") in w.error.text()
+    assert w.error.isVisible() and tr("Select a service") in w.error.toPlainText()
     w.port.setCurrentIndex(w.port.findData("custom"))
     w.action.click()
-    assert w.error.isVisible() and "16" in w.error.text()
+    assert w.error.isVisible() and "16" in w.error.toPlainText()
 
     def fill_sheet():
         sheet = app.activeModalWidget()
@@ -153,7 +158,7 @@ def check_window():
     w.password.setText("test-only-pass")
     w.action.click()
     idle()
-    assert w.error.isVisible() and "tcp/8001" in w.error.text()
+    assert w.error.isVisible() and "tcp/8001" in w.error.toPlainText()
     w.poll()
     QtTest.QTest.qWait(150)
     assert w.error.isVisible()
@@ -273,7 +278,7 @@ def check_window():
     assert (
         w.isVisible()
         and not w.client.active
-        and tr("Enter the Wi-Fi password and press Activate.") in w.error.text()
+        and tr("Enter the Wi-Fi password and press Activate.") in w.error.toPlainText()
     )
     assert w.tray is not None
     w.showMinimized()

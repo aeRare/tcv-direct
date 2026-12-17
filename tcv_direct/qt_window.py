@@ -304,10 +304,14 @@ class Window(W.QMainWindow):
         self.summary.setWordWrap(True)
         self.summary.setTextInteractionFlags(C.Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.summary)
-        self.error = W.QLabel()
+        self.error = W.QPlainTextEdit()
         self.error.setObjectName("errorMessage")
-        self.error.setTextFormat(C.Qt.TextFormat.PlainText)
-        self.error.setWordWrap(True)
+        self.error.setReadOnly(True)
+        self.error.setFrameShape(W.QFrame.Shape.NoFrame)
+        self.error.setFixedHeight(3 * self.error.fontMetrics().lineSpacing() + 10)
+        policy = self.error.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.error.setSizePolicy(policy)
         self.error.hide()
         layout.addWidget(self.error)
         scan_hint = tr(
@@ -694,7 +698,7 @@ class Window(W.QMainWindow):
         W.QMessageBox.information(self, tr("Language"), message)
 
     def show_error(self, message):
-        self.error.setText(error_text(message))
+        self.error.setPlainText(error_text(message))
         self.error.show()
 
     def clear_error(self):

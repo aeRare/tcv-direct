@@ -315,12 +315,18 @@ class LinuxHost:
             and status["zone"] == "block"
             and status["client_route"] == req.interface
             and status["client_source"] == GATEWAY
-            and status["channel"] == req.channel
-            and status["width_mhz"] == req.width
             and self.routes() == self.defaults
         ):
+            raise ValueError(tr("Could not verify the access point, routes or firewall zone."))
+        if (status["channel"], status["width_mhz"]) != (req.channel, req.width):
             raise ValueError(
-                tr("AP/routes/firewall do not match the request: {status}", status=status)
+                tr(
+                    "Requested channel {channel} / {width} MHz; Wi-Fi started on {actual_channel} / {actual_width} MHz. Try another channel or width.",
+                    channel=req.channel,
+                    width=req.width,
+                    actual_channel=status["channel"],
+                    actual_width=status["width_mhz"],
+                )
             )
         return status
 

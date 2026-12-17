@@ -22,7 +22,7 @@ STYLE = """
 QGroupBox { border: 1px solid #44516a; border-radius: 8px; margin-top: 10px; padding: 8px 8px 5px; }
 QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 5px; }
 QLabel#subtitle, QLabel#scanSummary { color: #b4bfd4; }
-QLabel#errorMessage { color: #ffb4b8; font-weight: bold; }
+QLabel#errorMessage, QPlainTextEdit#errorMessage { color: #ffb4b8; font-weight: bold; }
 QPushButton { padding: 4px 9px; border: 1px solid #566783; border-radius: 6px; }
 QPushButton:hover { background: #34435b; }
 QPushButton:focus { border: 2px solid #b3c8ff; padding: 3px 8px; }
