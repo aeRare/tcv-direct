@@ -1,6 +1,6 @@
 Name: tcv-direct
 Version: 0.2.0
-Release: 0.29.alpha%{?dist}
+Release: 0.30.beta1%{?dist}
 Summary: Dedicated Wi-Fi link for local TCV streaming
 License: LicenseRef-TCV-Direct-Private-Preview
 Source0: %{name}-%{version}.tar.gz
@@ -12,7 +12,7 @@ Requires(preun): systemd
 Requires(postun): systemd
 
 %description
-Private preview of TCV Direct with a Qt desktop, CLI and narrowly scoped local D-Bus service.
+Private beta 1 of TCV Direct with a Qt desktop, CLI and narrowly scoped local D-Bus service.
 
 %prep
 %setup -q
