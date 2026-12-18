@@ -29,13 +29,32 @@ def load(path=None):
 
 
 def add(name, ports, path=None):
+    return save(name, ports, path=path)
+
+
+def save(name, ports, *, original=None, path=None):
     path = service_path() if path is None else path
     if not valid_name(name):
         raise ValueError(tr("Enter a service name of 1 to 64 printable characters."))
     name = name.strip()
     data = load(path)
-    if any(existing.casefold() == name.casefold() for existing in data):
+    if original is not None and original not in data:
+        raise ValueError(tr("The saved service no longer exists. Refresh the service list."))
+    if any(existing != original and existing.casefold() == name.casefold() for existing in data):
         raise ValueError(tr("A saved service already uses that name."))
-    data[name] = custom_ports(ports)
+    validated = custom_ports(ports)
+    if original is not None:
+        del data[original]
+    data[name] = validated
+    write_json(path, data)
+    return data
+
+
+def remove(name, path=None):
+    path = service_path() if path is None else path
+    data = load(path)
+    if name not in data:
+        raise ValueError(tr("The saved service no longer exists. Refresh the service list."))
+    del data[name]
     write_json(path, data)
     return data

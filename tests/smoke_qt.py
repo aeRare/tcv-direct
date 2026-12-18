@@ -207,6 +207,33 @@ def check_window():
     w.scan.click()
     idle()
     assert w.port.currentData() == named
+
+    def update_named():
+        sheet = app.activeModalWidget()
+        sheet.findChild(W.QLineEdit).setText("Renamed stream")
+        sheet.findChild(W.QPlainTextEdit).setPlainText("UDP/9001")
+        sheet.findChild(W.QDialogButtonBox).button(W.QDialogButtonBox.StandardButton.Save).click()
+
+    QTimer.singleShot(0, update_named)
+    w.edit_service.click()
+    assert w.port.currentData() == "saved:Renamed stream"
+    assert load_services() == {"Renamed stream": ("udp/9001",)}
+    assert w.request_from_form().ports == ("udp/9001",)
+
+    def delete_named():
+        sheet = app.activeModalWidget()
+        buttons = sheet.findChild(W.QDialogButtonBox)
+        delete = next(b for b in buttons.buttons() if b.text() == tr("Delete saved service"))
+        with patch.object(W.QMessageBox, "question", return_value=W.QMessageBox.StandardButton.No):
+            delete.click()
+        assert "Renamed stream" in load_services() and sheet.isVisible()
+        with patch.object(W.QMessageBox, "question", return_value=W.QMessageBox.StandardButton.Yes):
+            delete.click()
+
+    QTimer.singleShot(0, delete_named)
+    w.edit_service.click()
+    assert not load_services() and w.port.currentData() is None and not w.client.active
+    assert w.port.findData("saved:Renamed stream") == -1
     w.port.setCurrentIndex(w.port.findData(48989))
     assert w.channel.currentText() == "36" and w.host.scans == 2
     assert "149 / 153 / 157 / 161" in w.details.toPlainText() and w.height() == initial_height

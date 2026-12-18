@@ -796,9 +796,23 @@ class Window(W.QMainWindow):
             self.edit_ports()
 
     def edit_ports(self):
+        choice = self.port.currentData()
+        original = (
+            choice.removeprefix("saved:")
+            if self.custom_choice(choice) and choice != "custom"
+            else None
+        )
         sheet = W.QDialog(self)
-        sheet.setWindowTitle(tr("Custom ports"))
+        sheet.setWindowTitle(
+            tr("Edit saved service") if original is not None else tr("Custom ports")
+        )
         layout = W.QVBoxLayout(sheet)
+        name_field = W.QLineEdit(original or "")
+        if original is not None:
+            name_row = W.QFormLayout()
+            name_row.addRow(tr("Service name:"), name_field)
+            name_field.setAccessibleName(tr("Service name:"))
+            layout.addLayout(name_row)
         hint = W.QLabel(
             tr(
                 "Type or paste the ports. Separate them with lines, commas or semicolons. To remove one, delete it from the text."
@@ -806,7 +820,7 @@ class Window(W.QMainWindow):
         )
         hint.setWordWrap(True)
         layout.addWidget(hint)
-        editor = W.QPlainTextEdit("\n".join(self.ports_for_choice(self.port.currentData())))
+        editor = W.QPlainTextEdit("\n".join(self.ports_for_choice(choice)))
         editor.setAccessibleName(tr("TCP and UDP ports"))
         editor.setPlaceholderText("TCP/48984\nTCP/48989\nUDP 48998")
         editor.setTabChangesFocus(True)
@@ -822,7 +836,7 @@ class Window(W.QMainWindow):
         layout.addWidget(buttons)
 
         use = buttons.button(W.QDialogButtonBox.StandardButton.Save)
-        use.setText(tr("Use these ports"))
+        use.setText(tr("Save changes") if original is not None else tr("Use these ports"))
         save_as = buttons.addButton(
             tr("Save as service…"), W.QDialogButtonBox.ButtonRole.ActionRole
         )
@@ -840,32 +854,73 @@ class Window(W.QMainWindow):
             self.clear_error()
             sheet.accept()
 
+        def refresh_saved_items():
+            for index in reversed(range(self.port.count())):
+                value = self.port.itemData(index)
+                if self.custom_choice(value) and value != "custom":
+                    self.port.removeItem(index)
+            for name in sorted(self.service_presets, key=str.casefold):
+                self.add_service_preset_item(name, self.port.findData("custom"))
+
         def use_ports():
             ports = parsed()
             if ports is not None:
                 self.custom = ports
                 finish("custom")
 
-        def save_service():
+        def save_service(*, update=False):
             ports = parsed()
             if ports is None:
                 return
-            name, accepted = W.QInputDialog.getText(
-                sheet, tr("Save as service…"), tr("Service name:")
-            )
-            if not accepted:
-                return
+            if update:
+                name = name_field.text()
+            else:
+                name, accepted = W.QInputDialog.getText(
+                    sheet, tr("Save as service…"), tr("Service name:")
+                )
+                if not accepted:
+                    return
             try:
-                self.service_presets = saved_services.add(name, ports)
+                self.service_presets = saved_services.save(
+                    name, ports, original=original if update else None
+                )
             except (ValueError, OSError) as exc:
                 message.setText(error_text(str(exc)))
                 return
             name = name.strip()
-            self.add_service_preset_item(name, self.port.findData("custom"))
+            refresh_saved_items()
             finish("saved:" + name)
 
-        buttons.accepted.connect(use_ports)
-        save_as.clicked.connect(save_service)
+        def delete_service():
+            answer = W.QMessageBox.question(
+                sheet,
+                tr("Delete saved service"),
+                tr(
+                    "Delete {name} from saved services? Existing connection profiles will keep their ports.",
+                    name=original,
+                ),
+                W.QMessageBox.StandardButton.Yes | W.QMessageBox.StandardButton.No,
+                W.QMessageBox.StandardButton.No,
+            )
+            if answer != W.QMessageBox.StandardButton.Yes:
+                return
+            try:
+                self.service_presets = saved_services.remove(original)
+            except (ValueError, OSError) as exc:
+                message.setText(error_text(str(exc)))
+                return
+            refresh_saved_items()
+            finish(None)
+
+        if original is not None:
+            delete = buttons.addButton(
+                tr("Delete saved service"), W.QDialogButtonBox.ButtonRole.DestructiveRole
+            )
+            delete.clicked.connect(delete_service)
+        buttons.accepted.connect(
+            use_ports if original is None else lambda: save_service(update=True)
+        )
+        save_as.clicked.connect(lambda: save_service())
         buttons.rejected.connect(sheet.reject)
         sheet.exec()
         sheet.deleteLater()

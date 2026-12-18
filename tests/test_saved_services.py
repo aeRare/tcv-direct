@@ -30,6 +30,9 @@ class SavedServiceTest(unittest.TestCase):
         profile_path = self.path.with_name("profiles.json")
         request = Request("wlan0", "Test", "5", 36, 80, 0, True, "custom", ports)
         profiles.put("Office", request, profile_path)
-        self.path.unlink()
+        saved_services.save("Renamed", ["udp/9000"], original="Stream", path=self.path)
+        self.assertEqual(saved_services.load(self.path), {"Renamed": ("udp/9000",)})
+        saved_services.remove("Renamed", self.path)
+        self.assertEqual(saved_services.load(self.path), {})
         record = profiles.load(profile_path)["Office"]
         self.assertEqual((record["service"], record["ports"]), ("custom", ["tcp/8001"]))

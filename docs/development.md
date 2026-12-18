@@ -21,7 +21,7 @@ On startup, the desktop scans only an idle adapter. One set of neighbor observat
 
 ## Saved services
 
-The desktop lists detected services first, followed by per-user named port sets, then **Custom ports…**. In the port editor, **Use these ports** changes only the current draft. **Save as service…** validates and saves the exact TCP/UDP pairs in `services.json` beside `profiles.json`, then selects the new entry. A name already in use is not overwritten. A connection profile stores a copy of the selected pairs, not a reference to the service catalog; it remains usable independently of the catalog. The privileged broker receives the existing `custom` request and enforces exactly the same policy as for manually entered ports. Saving or choosing a service never starts a link or opens a port.
+The desktop lists detected services first, followed by per-user named port sets, then **Custom ports…**. In the port editor, **Use these ports** changes only the current draft. **Save as service…** validates and saves the exact TCP/UDP pairs in `services.json` beside `profiles.json`, then selects the new entry. Select a saved service and choose **Edit…** to rename it, update its ports, save a copy, or delete it after confirmation. A name already in use is not overwritten. A connection profile stores a copy of the selected pairs, not a reference to the service catalog; it remains usable independently of the catalog. The privileged broker receives the existing `custom` request and enforces exactly the same policy as for manually entered ports. Saving or choosing a service never starts a link or opens a port.
 
 ## Adding a language
 
