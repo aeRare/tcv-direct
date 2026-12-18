@@ -318,7 +318,7 @@ class Window(W.QMainWindow):
         self.error.hide()
         layout.addWidget(self.error)
         scan_hint = tr(
-            "Each list shows the blocks for its band and width. In the channel menu, the number before the colon is the primary. Scan suggestions estimate overlap, not airtime or successful activation."
+            "Each list shows blocks for its band and width. Before the colon is the primary. A lower overlap index is better within the same band and width. Overlapping BSS counts detected Wi-Fi transmitters used by the estimate. Neither metric measures airtime or verifies activation."
         )
         self.details = W.QPlainTextEdit()
         self.details.setReadOnly(True)
@@ -687,10 +687,12 @@ class Window(W.QMainWindow):
                 primaries = ", ".join(map(str, row.primaries))
                 section.append(
                     tr(
-                        "Block {block} · primaries {primaries} · suggested {primary}",
+                        "Block {block} · primaries {primaries} · suggested {primary} · overlap index {score} · overlapping BSS {count}",
                         block=block,
                         primaries=primaries,
                         primary=row.channel,
+                        score=f"{row.score:.3f}",
+                        count=row.visible,
                     )
                     if scanned
                     else tr(

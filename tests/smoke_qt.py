@@ -112,6 +112,17 @@ def check_window():
             app.sendEvent(b, QEnterEvent(QPointF(), QPointF(), QPointF()))
             assert " ".join(info.call_args.args[1].split()) == b.accessibleDescription()
     assert w.details.isVisible() and w.host.scans == 1 and not w.client.active
+    assert (
+        tr(
+            "Block {block} · primaries {primaries} · suggested {primary} · overlap index {score} · overlapping BSS {count}",
+            block="149 / 153 / 157 / 161",
+            primaries="149, 153, 157, 161",
+            primary=149,
+            score="0.810",
+            count=1,
+        )
+        in w.details.toPlainText()
+    )
     assert all(f"5 GHz · {width} MHz" in w.details.toPlainText() for width in (20, 40, 80))
     for width, example in ((20, "149"), (40, "149: 153"), (80, "149: 153 / 157 / 161")):
         w.width.setCurrentText(str(width))
