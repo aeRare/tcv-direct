@@ -95,7 +95,7 @@ Launch **TCV Direct** from the desktop application menu, or run `tcv-direct-desk
 1. Confirm the **Language** selector: English is the default and Spanish is supported. A language change is saved per user but takes effect only after a full restart of the application (with a tray, stop any active link, exit from the tray and reopen).
 2. Select an adapter marked free/idle, an SSID, band, width and channel (or use **Scan channels** / **Select recommended**), the streaming **Service**, a temporary Wi-Fi password and **Assign IP automatically**. Keep the password out of profiles; it is never saved.
 3. Press **Activate**. An authorized user should see no administrative password prompt. If a prompt appears, stop and check the enrollment and service rather than granting broader privileges.
-4. Join from the tablet with **Show QR** (or the passphrase), wait for the address, and connect with Artemis or Steam Link. The desktop shows the Artemis endpoint for Sunshine/Apollo; in DHCP mode the address is assigned automatically. Static recovery is `10.77.77.2/24`, with gateway `10.77.77.254` only if the client insists.
+4. Join the Wi-Fi network using **Show QR** or the passphrase. In DHCP mode the address is assigned automatically. The panel displays the **Host IP** without a port; supply the selected service's port in your streaming client if it requires one. Static recovery is `10.77.77.2/24`, with gateway `10.77.77.254` only if the client insists.
 5. Check `tcv-direct status` or the window status: access point active, zone `block`, expected rules present, client route on the access-point interface, and DHCP running when selected. Confirm the tablet is associated and test playback separately.
 6. Press **Stop** (or run `tcv-direct stop`). Verify `status` reports inactive, the session profile and owned rules are gone, and `ip -4 route show default` still uses your management/Ethernet interface. The runtime rules have no independent timeout and are not written to permanent firewall configuration.
 
@@ -111,7 +111,7 @@ The RPM installs:
 - `/usr/share/dbus-1/system-services/org.tcv.Direct1.service` and `/usr/share/dbus-1/system.d/org.tcv.Direct1.conf`
 - `/usr/share/applications/org.tcv.Direct1.desktop` and `/usr/share/icons/hicolor/scalable/apps/org.tcv.Direct1.svg`
 
-The enrollment policy is stored at `/etc/tcv-direct/operators.json`. The RPM does not own that file and preserves it on upgrade and removal. Runtime session state is root-only under `/run/tcv-direct/` (`0700`); it contains no Wi-Fi passphrase. Per-user settings are under `$XDG_CONFIG_HOME/tcv-direct/` (default `~/.config/tcv-direct/`): `profiles.json` and `language`.
+The enrollment policy is stored at `/etc/tcv-direct/operators.json`. The RPM does not own that file and preserves it on upgrade and removal. Runtime session state is root-only under `/run/tcv-direct/` (`0700`); it contains no Wi-Fi passphrase. Per-user settings are under `$XDG_CONFIG_HOME/tcv-direct/` (default `~/.config/tcv-direct/`): `profiles.json`, `services.json` and `language`.
 
 The root service `tcv-direct.service` serves the narrow system D-Bus interface `org.tcv.Direct1` (`Start`, `Status`, `Stop`). It determines the caller UID from the system bus, validates the typed request and enrollment policy itself, requires the selected Sunshine/Apollo base port to be both authorized and detected, requires Steam authorization and detection for Steam, validates exact custom pairs, and limits control of an active session to its owner or root. The clients run unprivileged; there is no root GUI, no broad passwordless network-tool access and no fallback elevation for denied callers. The service runs in a hardened systemd unit (`ProtectSystem=strict`, `ProtectHome=yes`, `NoNewPrivileges=yes`, `PrivateTmp=yes`, `RuntimeDirectoryMode=0700`, `UMask=0077`).
 
@@ -174,7 +174,7 @@ sudo dnf remove tcv-direct
 Final removal stops `tcv-direct.service`, and `%preun` refuses if a session is still registered. Package removal keeps:
 
 - `/etc/tcv-direct/operators.json` — authorization can be restored on a later install; revoking it is a separate explicit administrator action: `sudo rm /etc/tcv-direct/operators.json`
-- per-user files under `$XDG_CONFIG_HOME/tcv-direct/` — profiles and language preference
+- per-user files under `$XDG_CONFIG_HOME/tcv-direct/` — profiles, saved services and language preference
 
 Do not delete `/run/tcv-direct/` to force a cleanup. If `stop` reports an incomplete cleanup, fix the reported error and retry `stop` (or use root recovery); the session record is intentionally retained until cleanup succeeds.
 

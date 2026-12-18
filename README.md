@@ -64,6 +64,7 @@ State and files:
 | `/etc/tcv-direct/operators.json` | Administrator-managed enrollment policy; not owned by the RPM and preserved on removal |
 | `/run/tcv-direct/` | Root-only runtime directory (`0700`): `session.json` (UUID, request, owned rules, flags; no passphrase) and `owner` (session owner UID) |
 | `$XDG_CONFIG_HOME/tcv-direct/profiles.json` | Per-user saved profiles; defaults to `~/.config/tcv-direct/profiles.json`; never stores the passphrase |
+| `$XDG_CONFIG_HOME/tcv-direct/services.json` | Per-user named sets of TCP/UDP ports; independent of enrollment and profiles |
 | `$XDG_CONFIG_HOME/tcv-direct/language` | Per-user desktop language preference; defaults to `~/.config/tcv-direct/language` |
 
 Session resources are namespaced by the session UUID: the temporary NetworkManager profile UUID, the transient systemd unit `tcv_<uuid>.service`, the `nftables` table `inet tcv_<uuid>`, and the recorded rich rules. Cleanup targets only those owned resources; an existing rule with the same scope causes activation to be refused rather than claimed or removed.
@@ -90,11 +91,11 @@ Launch **TCV Direct** from the application menu or run `tcv-direct-desktop` as t
 
 - **Profile** — choose a saved profile or manual configuration, and **Save as profile…**. Selecting a profile only fills the form; it does not activate the link or restore the passphrase. To switch profiles, stop the active link first.
 - **Connection** — adapter, Wi-Fi name, masked password with **Show**/**Hide** (the active field is read-only), band, width, editable channel, **Service**, and **Assign IP automatically** (checked by default). Field help is available from the ⓘ controls and tooltips.
-- **Connect tablet** — after activation: the client endpoint, instructions for automatic or static addressing, **Show QR**, an inline Wi-Fi QR, and a warning that the QR reveals the credential. The QR is available only in the window that started the link, because only that window holds the passphrase in memory. It is hidden when the window is sent to the tray and cleared on stop.
-- **Actions** — **Scan channels** updates candidates and scan details without applying a channel. **Select recommended** scans once and applies a compatible band, width and channel without activating or saving. **Activate**/ **Stop** is the primary action. A status bar reports passive state updates without rescanning during playback.
-- **Scan details** — block, primary channels and relative overlap index. Lower is better; this is an estimate, not measured airtime.
+- **Connect tablet** — after activation: the host IP (without a client name or port), instructions for automatic or static addressing, and **Show QR**. Use the port your streaming client requires, if any. The Wi-Fi QR contains credentials and is available only in the window that started the link. It is hidden when the window goes to the tray and cleared on stop.
+- **Actions** — the app scans on startup if the adapter is idle. **Scan channels** refreshes the candidates without changing the selected channel. **Select recommended** fills the editable band, width and channel without activating or saving. **Activate** uses the values currently in the form. **Stop** removes the link and its owned resources.
+- **Scan details** — reported radio capabilities, selectable widths and candidate blocks grouped by band and width. In the channel menu, `149: 153 / 157 / 161` means primary 149 plus the other channels in an 80 MHz block. Compare overlap indices only within the same band and width. The overlapping BSS count is the number of detected Wi-Fi transmitters contributing to the estimate, not airtime or congestion. Only activation verifies the effective primary and width.
 
-The **Service** selector lists detected local Sunshine/Apollo instances with their base ports, Steam Remote Play / Steam Link when detected, and **Custom…** last. Detection does not verify a working stream. Choosing **Custom…** opens a multiline editor: paste or type exact pairs separated by newlines, commas or semicolons (for example `tcp/48984, tcp/48989, udp/48998`), then **Save**. Input is format-tolerant (`tcp/PORT`, `TCP PORT`, uppercase or lowercase), validated as one list, limited to 16 unique pairs, and rejects ranges and UDP 67. Invalid input keeps the editor open and preserves the previous selection. To remove an entry, delete it from the text and save. **Save as profile…** stores the current radio and service selection, including custom pairs and DHCP, but never the Wi-Fi passphrase.
+The **Service** selector lists detected services first, saved services next, and **Custom ports…** last. Detection does not verify playback. Paste exact pairs separated by newlines, commas or semicolons (for example `tcp/48984, tcp/48989, udp/48998`). Choose **Use these ports** for the current draft or **Save as service…** for a reusable named set. Select a saved service and choose **Edit…** to rename it, revise its ports, save a copy or delete it after confirmation. Profiles store a copy of the port pairs and are not rewritten when a saved service changes. None of these actions opens ports or grants permission. Input is limited to 16 unique pairs; ranges and UDP 67 are rejected.
 
 If the desktop provides a system tray, minimizing or closing the window hides it without stopping the link. The tray menu offers activate, deactivate, show status, select profile (when profiles exist), open and exit. Exit asks for confirmation and stops an active link first. Without a tray the app keeps normal close behaviour; if a link is active, closing asks for confirmation and exits the client, while the access point continues until it is stopped.
 
@@ -103,6 +104,7 @@ If the desktop provides a system tray, minimizing or closing the window hides it
 Run as the normal user; `scan` is a local read-only observation, while `start`, `status` and `stop` use the system service and its permissions.
 
 ```sh
+tcv-direct --json capabilities --interface wlan0
 tcv-direct scan --interface wlan0 --band 5 --width 80
 tcv-direct --json status
 tcv-direct start --interface wlan0 --name TCV-Direct --band 5 --width 80 \
@@ -173,4 +175,4 @@ Useful status fields: `active`, `ap`, `ssid`, `interface`, `channel`, `frequency
 
 ## Development and design
 
-Developer workflow, test commands, locale tooling and the architectural rules are in [docs/development.md](docs/development.md). The session lifecycle diagram is [docs/process.svg](docs/process.svg). `design/ventanas.html` is an interactive visual mockup only; it does not open a hotspot or contain a real key. The license is currently a private-preview placeholder; this candidate is not a public distribution.
+See the [development guide](docs/development.md), [session lifecycle](docs/process.svg), [dependency map](docs/dependencies.svg), [dependency inventory](docs/dependencies.md) and [release preparation checklist](docs/release-preparation.md). `design/ventanas.html` is an interactive mockup only. The RPM license identifier is a private-preview placeholder; no public distribution license has been selected. AI assisted the implementation and documentation; automated checks and on-device acceptance are reported separately.
