@@ -5,6 +5,7 @@ TCV Direct creates a temporary, dedicated Wi-Fi access point on one Linux Wi-Fi 
 This is a private preview of version 0.2.0, packaged as `tcv-direct-0.2.0-0.25.alpha.noarch.rpm`. It is not a public release and does not deploy or publish anything.
 
 - Session lifecycle and component boundary: [docs/process.svg](docs/process.svg)
+- Runtime dependencies and what to measure: [dependency map](docs/dependencies.svg) and [inventory](docs/dependencies.md)
 - Development, tests and translations: [docs/development.md](docs/development.md)
 - Installation, build, upgrade and rollback: [INSTALL.md](INSTALL.md)
 
