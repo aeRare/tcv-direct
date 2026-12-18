@@ -16,17 +16,35 @@ from .profiles import with_defaults
 SETTINGS = ("interface", "name", "band", "channel", "width", "port", "dhcp")
 
 
+def select_mode(host, interface, band, width):
+    options = host.radio_options(interface)[0]
+    if band is None:
+        band = next(
+            (
+                b
+                for b in sorted(options, key=float, reverse=True)
+                if options[b] and (width is None or width in options[b])
+            ),
+            None,
+        )
+    widths = options.get(band, ())
+    if not widths or (width is not None and width not in widths):
+        raise ValueError(tr("The radio does not advertise candidates for that band and width"))
+    return band, max(widths) if width is None else width
+
+
 def main(argv=None):
     configure()
     parser = argparse.ArgumentParser(prog="tcv-direct")
     parser.add_argument("--json", action="store_true", help=tr("structured output"))
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("scan", "start", "status", "stop"):
+    for command in ("capabilities", "scan", "start", "status", "stop"):
         child = sub.add_parser(command)
+        if command in ("capabilities", "scan", "start"):
+            child.add_argument("--interface", required=command == "capabilities")
         if command in ("scan", "start"):
-            child.add_argument("--interface")
-            child.add_argument("--band", choices=("2.4", "5"))
-            child.add_argument("--width", type=int, choices=(20, 40, 80))
+            child.add_argument("--band")
+            child.add_argument("--width", type=int)
         if command == "start":
             child.add_argument("--profile", help=tr("profile defined in profiles.json"))
             child.add_argument("--name", help=tr("network name (SSID)"))
@@ -48,11 +66,14 @@ def main(argv=None):
             result = engine.status()
         elif args.command == "stop":
             result = engine.stop()
+        elif args.command == "capabilities":
+            result = {"interface": args.interface, "bands": host.radio_capabilities(args.interface)}
+            print(json.dumps(result, ensure_ascii=False, indent=None if args.json else 2))
+            return 0
         elif args.command == "scan":
             if not args.interface:
                 raise ValueError(tr("Specify --interface"))
-            band = args.band or "5"
-            width = args.width or (20 if band == "2.4" else 80)
+            band, width = select_mode(host, args.interface, args.band, args.width)
             count, candidates = host.survey(args.interface, band, width)
             result = {
                 "method": tr("signal and estimated overlap; does not measure occupancy"),
@@ -76,6 +97,9 @@ def main(argv=None):
                 raise ValueError(
                     tr("Specify interface and base port, directly or through a profile")
                 )
+            settings["band"], settings["width"] = select_mode(
+                host, settings["interface"], settings.get("band"), settings.get("width")
+            )
             settings = with_defaults(settings)
             if "channel" not in settings:
                 count, candidates = host.survey(

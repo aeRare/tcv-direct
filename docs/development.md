@@ -17,6 +17,8 @@ Start with [installation and operation](../INSTALL.md). [Session lifecycle](proc
 
 On startup, the desktop scans only an idle adapter. One set of neighbor observations ranks every supported band and width; changing width filters the channel menu from that result without rescanning. The menu shows `primary: other channels in the block`, while scan details list each block once per width. These are candidates, not proof of successful activation. A scan never selects or activates a link; **Select recommended** explicitly fills the editable fields.
 
+**Radio inventory:** Scan details and `tcv-direct --json capabilities --interface <name>` distinguish frequencies reported by the kernel, individually eligible AP frequencies and selectable widths. HE/EHT width information is taken only from advertised AP interface types. `ACTIVATION_WIDTHS` is the release's activation policy, not a hardware model database. It keeps 6 GHz and wider modes out of activation until separately validated; existing regulatory restrictions, eligible channel blocks and verification of the effective AP remain in force. The inventory does not rescan or start a connection.
+
 ## Adding a language
 
 The source language is English. Wrap application text in `tr('Select a channel')`. Use a complete sentence with named placeholders, e.g. `tr('Channel {number}', number=channel)`. Keep names, conversions and format specifications identical across languages. Do not interpolate before calling `tr`.

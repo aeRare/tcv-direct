@@ -14,7 +14,8 @@ BLOCKS_80 = (
     (149, 153, 157, 161),
     (165, 169, 173, 177),
 )
-MODES = {"2.4": (20,), "5": (20, 40, 80)}
+# Modes this release can configure safely; this is not a hardware capability list.
+ACTIVATION_WIDTHS = {"2.4": (20,), "5": (20, 40, 80)}
 
 
 @dataclass(frozen=True)
@@ -81,7 +82,7 @@ def parse_scan(text: str) -> list[Neighbor]:
 
 
 def rank(phy: list[Channel], neighbors: list[Neighbor], band: str, width: int) -> list[Candidate]:
-    if width not in MODES.get(band, ()):
+    if width not in ACTIVATION_WIDTHS.get(band, ()):
         raise ValueError(tr("Band/width combination not supported"))
     channels = {
         c.number: c

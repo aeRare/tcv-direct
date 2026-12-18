@@ -10,7 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .i18n import tr
-from .radio import MODES
+from .radio import ACTIVATION_WIDTHS
 from .services import STEAM_PORTS, custom_ports
 
 GATEWAY = "10.77.77.1"
@@ -44,7 +44,7 @@ class Request:
             or self.name.startswith("-")
         ):
             raise ValueError(tr("Invalid SSID (1–32 bytes, no control characters)"))
-        if self.width not in MODES.get(self.band, ()):
+        if self.width not in ACTIVATION_WIDTHS.get(self.band, ()):
             raise ValueError(tr("Band/width not supported"))
         if not 1 <= self.channel <= 196 or (
             self.service == "sunshine" and not 1024 <= self.port <= 65514

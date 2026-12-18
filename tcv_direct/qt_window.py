@@ -599,23 +599,24 @@ class Window(W.QMainWindow):
         if apply_recommendation and not scan:
             raise ValueError(tr("Select a free Wi-Fi adapter to look for recommendations"))
         if not iface:
-            return ({}, 0, 0), {}, False, None
+            return {}, {}, False, None
         raw = self.host.phy(iface)
-        radio = self.host.radio_options(iface, phy=raw)
+        radio = self.host.radio_capabilities(iface, phy=raw)
+        options = {band: row["selectable_widths_mhz"] for band, row in radio.items()}
         phy = parse_phy(raw)
         neighbors = self.host.scan_neighbors(iface) if scan else []
         plans = {
             (band, width): rank(phy, neighbors, band, width)
-            for band, widths in radio[0].items()
+            for band, widths in options.items()
             for width in widths
         }
-        selected = recommend(phy, neighbors, radio[0])[:2] if apply_recommendation else None
+        selected = recommend(phy, neighbors, options)[:2] if apply_recommendation else None
         return radio, plans, scan, selected
 
     def load_radio_inventory(self, radio, plans, scanned, _selected=None):
         self.channel_plans = plans
         self.set_radio(radio)
-        self.show_scan(plans, scanned)
+        self.show_scan(plans, scanned, radio)
 
     def capabilities(self):
         dev = self.interface.currentData()
@@ -630,18 +631,19 @@ class Window(W.QMainWindow):
             self.run(fetch, lambda result: self.load_radio_inventory(*result))
 
     def set_radio(self, radio):
-        self.options, six, usable = radio
+        self.options = {band: row["selectable_widths_mhz"] for band, row in radio.items()}
         old = self.band.currentText()
         self.band.blockSignals(True)
         self.band.clear()
-        self.band.addItems([b for b in ("5", "2.4") if self.options.get(b)])
+        self.band.addItems(
+            [b for b in sorted(self.options, key=float, reverse=True) if self.options[b]]
+        )
         self.band.setCurrentText(old)
         self.band.blockSignals(False)
         self.widths()
         self.summary.setText(
             tr(
-                "Choose a channel or press Scan channels. 6 GHz: {count} frequencies reported; not yet activatable.",
-                count=six,
+                "Choose a channel or press Scan channels.",
             )
         )
 
@@ -671,7 +673,7 @@ class Window(W.QMainWindow):
         if primary is not None:
             self.channel.setEditText(str(primary))
 
-    def show_scan(self, plans, scanned):
+    def show_scan(self, plans, scanned, radio):
         self.summary.setText(
             tr("Scan complete. Candidates are verified only when you activate the link.")
             if scanned
@@ -700,7 +702,29 @@ class Window(W.QMainWindow):
                     )
                 )
             sections.append("\n".join(section))
-        self.details.setPlainText("\n\n".join(sections))
+        inventory = [tr("Radio capabilities (reported, not verified)")]
+        for band, data in radio.items():
+            inventory.append(
+                tr(
+                    "{band} GHz · {reported} frequencies · {allowed} AP candidates · reported widths: {widths} · selectable widths: {selectable} MHz",
+                    band=band,
+                    reported=data["channels_reported"],
+                    allowed=data["channels_ap_candidates"],
+                    widths=", ".join(map(str, data["widths_reported_mhz"])) or "—",
+                    selectable=", ".join(map(str, data["selectable_widths_mhz"])) or "—",
+                )
+            )
+            if "activation_policy" in data["limitations"]:
+                inventory.append(
+                    tr("Some reported modes are not enabled for activation in this release.")
+                )
+            if "channel_restrictions" in data["limitations"]:
+                inventory.append(
+                    tr(
+                        "Some frequencies are restricted or no complete eligible block is available."
+                    )
+                )
+        self.details.setPlainText("\n\n".join(["\n".join(inventory), *sections]))
 
     def request_from_form(self):
         choice = self.port.currentData()
@@ -968,7 +992,7 @@ class Window(W.QMainWindow):
 
         def apply(result):
             radio, plans, scanned, _ = result
-            if req.width not in radio[0].get(req.band, ()):
+            if req.width not in radio.get(req.band, {}).get("selectable_widths_mhz", ()):
                 self.refresh_profiles(self.saved_profiles)
                 self.open_window()
                 self.summary.setText(tr("The radio does not advertise the saved width."))

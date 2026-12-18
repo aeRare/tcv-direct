@@ -12,7 +12,7 @@ from .core import CLIENT, GATEWAY, INTERFACE_RE, profile_args, validate_interfac
 from .dhcp import dnsmasq_args, isolation_rules, session_name
 from .discovery import parse_listeners
 from .i18n import tr
-from .radio import MODES, parse_phy, parse_scan, rank
+from .radio import ACTIVATION_WIDTHS, parse_phy, parse_scan, rank
 from .services import steam_detected
 
 
@@ -74,33 +74,68 @@ class LinuxHost:
             raise ValueError(tr("The radio does not advertise AP mode"))
         return phy
 
-    def radio_options(self, iface, *, phy=None):
-        if phy is None:
-            phy = self.phy(iface)
-        channels = parse_phy(phy)
-        five = next(
-            (
-                part
-                for part in re.split(r"^\s*Band \d+:", phy, flags=re.M)
-                if any(5000 <= c.mhz < 5900 for c in parse_phy(part))
-            ),
-            "",
-        )
-        options = {
-            band: tuple(
-                w
-                for w in widths
-                if (
-                    w == 20
-                    or (w == 40 and "HT20/HT40" in five)
-                    or (w == 80 and "VHT Capabilities" in five)
+    def radio_capabilities(self, iface, *, phy=None):
+        raw = self.phy(iface) if phy is None else phy
+        if not re.search(r"^\s*\* AP\s*$", raw, re.M):
+            raise ValueError(tr("The radio does not advertise AP mode"))
+        bands = {}
+        ranges = (("2.4", 2400, 2500), ("5", 5000, 5925), ("6", 5925, 7126), ("60", 57000, 71000))
+        for part in re.split(r"^\s*Band \d+:", raw, flags=re.M):
+            channels = parse_phy(part)
+            if not channels:
+                continue
+            # HE/EHT data is listed per interface type; managed-only data is not AP evidence.
+            ap_caps = [
+                block
+                for kind, block in re.findall(
+                    r"(HE|EHT) Iftypes:([^\n]*(?:\n(?![ \t]*(?:HE|EHT) Iftypes:)[^\n]*)*)", part
                 )
-                and rank(channels, [], band, w)
-            )
-            for band, widths in MODES.items()
-        }
-        six = [c for c in channels if 5925 <= c.mhz <= 7125]
-        return options, len(six), sum(c.ap for c in six)
+                if "AP" in re.findall(r"[\w/-]+", block.partition("\n")[0])
+            ]
+            modern = "\n".join(ap_caps)
+            for band, low, high in ranges:
+                rows = [channel for channel in channels if low <= channel.mhz < high]
+                if not rows:
+                    continue
+                widths = {20} if band != "60" else set()
+                if "HT20/HT40" in part or "HE40/2.4GHz" in modern:
+                    widths.add(40)
+                if "VHT Capabilities" in part or (
+                    band in ("5", "6") and "HE40/HE80/5GHz" in modern
+                ):
+                    widths.update((40, 80))
+                if re.search(r"\bHE160/", modern) or re.search(
+                    r"Supported Channel Width:[ \t]*(?:160 ?MHz)", part
+                ):
+                    widths.update((40, 80, 160))
+                if band == "6" and re.search(r"\b320MHz in 6GHz\b", modern):
+                    widths.update((40, 80, 160, 320))
+                policy = ACTIVATION_WIDTHS.get(band, ())
+                selectable = tuple(w for w in policy if w in widths and rank(rows, [], band, w))
+                restrictions = []
+                if not policy or widths.difference(policy):
+                    restrictions.append("activation_policy")
+                if any(not channel.ap for channel in rows) or any(
+                    w in widths and w not in selectable for w in policy
+                ):
+                    restrictions.append("channel_restrictions")
+                bands[band] = {
+                    "channels_reported": len(rows),
+                    "channels_ap_candidates": sum(channel.ap for channel in rows),
+                    "widths_reported_mhz": tuple(sorted(widths)),
+                    "selectable_widths_mhz": selectable,
+                    "limitations": restrictions,
+                }
+        return bands
+
+    def radio_options(self, iface, *, phy=None):
+        bands = self.radio_capabilities(iface, phy=phy)
+        six = bands.get("6", {})
+        return (
+            {band: row["selectable_widths_mhz"] for band, row in bands.items()},
+            six.get("channels_reported", 0),
+            six.get("channels_ap_candidates", 0),
+        )
 
     def survey(self, iface, band, width, *, scan=True):
         phy = self.phy(iface)

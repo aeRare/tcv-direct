@@ -11,6 +11,7 @@ from PySide6.QtGui import QEnterEvent
 
 from tcv_direct.discovery import Listener
 from tcv_direct.i18n import configure, tr
+from tcv_direct.linux import LinuxHost
 from tcv_direct.profiles import profile_path
 from tcv_direct.qt_window import HelpHint, Window
 from tcv_direct.radio import Neighbor
@@ -29,11 +30,15 @@ class Radio:
     def streaming_hosts(self):
         return [Listener("sunshine", 1, 48989)]
 
-    def radio_options(self, iface, **kwargs):
-        return {"5": (20, 40, 80), "2.4": (20,)}, 59, 0
+    def radio_capabilities(self, iface, **kwargs):
+        return LinuxHost().radio_capabilities(iface, **kwargs)
 
     def phy(self, iface):
-        return " * 2412 MHz [1]\n * 5745 MHz [149]\n * 5765 MHz [153]\n * 5785 MHz [157]\n * 5805 MHz [161]"
+        return (
+            " * AP\nBand 1:\n * 2412 MHz [1]\nBand 2:\n HT20/HT40\n VHT Capabilities\n"
+            " * 5745 MHz [149]\n * 5765 MHz [153]\n * 5785 MHz [157]\n * 5805 MHz [161]\n"
+            "Band 4:\n HE Iftypes: AP\n HE40/HE80/5GHz\n * 5955 MHz [1] (no IR)"
+        )
 
     def scan_neighbors(self, iface):
         self.scans += 1
@@ -111,6 +116,7 @@ def check_window():
         for b in helps:
             app.sendEvent(b, QEnterEvent(QPointF(), QPointF(), QPointF()))
             assert " ".join(info.call_args.args[1].split()) == b.accessibleDescription()
+    assert w.band.findText("6") == -1 and "6 GHz" in w.details.toPlainText()
     assert w.details.isVisible() and w.host.scans == 1 and not w.client.active
     assert (
         tr(
