@@ -2,7 +2,7 @@
 
 TCV Direct creates a temporary, dedicated Wi-Fi access point on one Linux Wi-Fi radio so a tablet or headset can connect directly to a PC for local game streaming. It targets Sunshine/Apollo with Artemis, Steam Remote Play with Steam Link, and explicit custom TCP/UDP ports.
 
-This is a private preview of version 0.2.0, packaged as `tcv-direct-0.2.0-0.28.alpha.noarch.rpm`. It is not a public release and does not deploy or publish anything.
+This is a private preview of version 0.2.0, packaged as `tcv-direct-0.2.0-0.29.alpha.noarch.rpm`. It is not a public release and does not deploy or publish anything.
 
 - Session lifecycle and component boundary: [docs/process.svg](docs/process.svg)
 - Runtime dependencies and what to measure: [dependency map](docs/dependencies.svg) and [inventory](docs/dependencies.md)

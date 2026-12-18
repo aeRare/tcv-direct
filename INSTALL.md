@@ -3,7 +3,7 @@
 TCV Direct is a private preview of version 0.2.0. The private RPM is expected as:
 
 ```text
-tcv-direct-0.2.0-0.28.alpha.noarch.rpm
+tcv-direct-0.2.0-0.29.alpha.noarch.rpm
 ```
 
 It is an unsigned private candidate, not a public release. Installing it only installs files and service definitions: it does not create an access point, start a session or enroll an account. Installation and enrollment are the only intended administrative steps.
@@ -47,7 +47,7 @@ The RPM refuses installation or removal while `/run/tcv-direct/session.json` is 
 From the directory containing the downloaded preview RPM:
 
 ```sh
-sudo dnf install ./tcv-direct-0.2.0-0.28.alpha.noarch.rpm
+sudo dnf install ./tcv-direct-0.2.0-0.29.alpha.noarch.rpm
 ```
 
 The package is unsigned. Verify the artifact through your normal local-file process; if your package policy requires a signature check exception for this single file, apply it only after verifying the digest. Installation registers the systemd unit, D-Bus activation/policy, desktop launcher and icon, and the three commands `tcv-direct`, `tcv-direct-desktop` and `tcv-direct-enroll`. The service is D-Bus activated; no manual enable step is required for normal use.
@@ -131,13 +131,13 @@ git archive --prefix=tcv-direct-0.2.0/ HEAD | gzip > ~/rpmbuild/SOURCES/tcv-dire
 rpmbuild -bb packaging/tcv-direct.spec
 ```
 
-Use the exact reviewed commit or ref instead of `HEAD` when building a release candidate; the archive prefix must match `%setup` (`tcv-direct-0.2.0`). The spec's `Release` is `0.28.alpha`; on a host that defines `%{?dist}`, rpmbuild appends the distribution tag before `.noarch.rpm`. The expected private-preview filename without a host distribution suffix is `tcv-direct-0.2.0-0.28.alpha.noarch.rpm`.
+Use the exact reviewed commit or ref instead of `HEAD` when building a release candidate; the archive prefix must match `%setup` (`tcv-direct-0.2.0`). The spec's `Release` is `0.29.alpha`; on a host that defines `%{?dist}`, rpmbuild appends the distribution tag before `.noarch.rpm`. The expected private-preview filename without a host distribution suffix is `tcv-direct-0.2.0-0.29.alpha.noarch.rpm`.
 
 Verify the built package:
 
 ```sh
-rpm -qpl ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.28.alpha*.noarch.rpm
-rpm -qpR ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.28.alpha*.noarch.rpm
+rpm -qpl ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.29.alpha*.noarch.rpm
+rpm -qpR ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.29.alpha*.noarch.rpm
 ```
 
 Inspect payload paths and runtime requirements on the destination host. Verify digests with the RPM tooling, and report signature status separately: this private preview is unsigned, so a valid signature is not expected. Before packaging, run the checks in [docs/development.md](docs/development.md) from a fresh checkout or extracted source archive, including the unit suite and offscreen Qt smoke tests.

@@ -9,7 +9,7 @@ from PySide6 import QtWidgets as W
 
 from . import profiles, saved_services
 from .client import BusClient
-from .core import Request
+from .core import GATEWAY, Request
 from .i18n import configure, tr
 from .language_picker import LanguagePicker
 from .linux import LinuxHost
@@ -504,14 +504,7 @@ class Window(W.QMainWindow):
             else tr("Incomplete link · check DHCP and rules")
         )
         self.set_link_state(state)
-        if s.get("artemis"):
-            self.endpoint.setText(tr("Artemis: {address}", address=s["artemis"]))
-        elif s.get("service") == "steam":
-            self.endpoint.setText(tr("Open Steam Link on the tablet."))
-        else:
-            self.endpoint.setText(
-                tr("Local host: {address}", address=s.get("gateway", "10.77.77.1"))
-            )
+        self.endpoint.setText(tr("Host IP: {address}", address=s.get("gateway") or GATEWAY))
         if self.active_key:
             hint = (
                 tr("Scan the Wi-Fi QR code. The IP is assigned automatically.")

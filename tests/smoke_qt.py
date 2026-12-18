@@ -64,6 +64,7 @@ class Client:
                 rules_present=5,
                 rules_expected=5,
                 artemis="10.77.77.1:48989",
+                gateway="10.77.77.1",
             )
             if self.active
             else {"active": False}
@@ -290,7 +291,10 @@ def check_window():
     assert w.qr.isEnabled() and w.statusBar().currentMessage() == tr(
         "Network ready · waiting for device"
     )
-    assert w.endpoint.text() == tr("Artemis: {address}", address="10.77.77.1:48989")
+    for service in ("sunshine", "steam", "custom"):
+        w.display_status({**w.client.status(), "service": service})
+        assert w.endpoint.text() == tr("Host IP: {address}", address="10.77.77.1")
+    w.display_status(w.client.status())
     assert w.password.echoMode() == W.QLineEdit.EchoMode.Password and w.password.isReadOnly()
     w.reveal.click()
     assert w.password.displayText() == "test-only-pass"
