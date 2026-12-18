@@ -15,6 +15,8 @@ from tcv_direct.linux import LinuxHost
 from tcv_direct.profiles import profile_path
 from tcv_direct.qt_window import HelpHint, Window
 from tcv_direct.radio import Neighbor
+from tcv_direct.saved_services import load as load_services
+from tcv_direct.saved_services import service_path
 from tcv_direct.theme import apply_medianoche
 
 
@@ -175,6 +177,23 @@ def check_window():
     QTimer.singleShot(0, fill_sheet)
     w.edit_ports()
     assert w.custom == ("tcp/8001", "tcp/48989", "udp/48998", "udp/49000")
+    assert not service_path().exists() and not profile_path().exists()
+
+    def save_named():
+        sheet = app.activeModalWidget()
+        sheet.findChild(W.QPlainTextEdit).setPlainText("TCP/8001\nUDP/9000")
+        buttons = sheet.findChild(W.QDialogButtonBox).buttons()
+        next(button for button in buttons if button.text() == tr("Save as service…")).click()
+
+    with patch.object(W.QInputDialog, "getText", return_value=("My stream", True)):
+        QTimer.singleShot(0, save_named)
+        w.edit_ports()
+    named = "saved:My stream"
+    assert w.port.currentData() == named and not w.client.active
+    assert w.port.findData(48989) < w.port.findData(named) == w.port.count() - 2
+    assert load_services() == {"My stream": ("tcp/8001", "udp/9000")}
+    req = w.request_from_form()
+    assert (req.service, req.ports) == ("custom", ("tcp/8001", "udp/9000"))
     w.password.setText("test-only-pass")
     w.action.click()
     idle()
@@ -184,10 +203,11 @@ def check_window():
     assert w.error.isVisible()
     if target := environ.get("TCV_ERROR_SCREENSHOT"):
         assert w.grab().save(target)
-    w.port.setCurrentIndex(w.port.findData(48989))
     w.channel.setEditText("36")
     w.scan.click()
     idle()
+    assert w.port.currentData() == named
+    w.port.setCurrentIndex(w.port.findData(48989))
     assert w.channel.currentText() == "36" and w.host.scans == 2
     assert "149 / 153 / 157 / 161" in w.details.toPlainText() and w.height() == initial_height
     w.band.setCurrentText("2.4")

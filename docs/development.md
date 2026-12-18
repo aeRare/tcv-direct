@@ -19,6 +19,10 @@ On startup, the desktop scans only an idle adapter. One set of neighbor observat
 
 **Radio inventory:** Scan details and `tcv-direct --json capabilities --interface <name>` distinguish frequencies reported by the kernel, individually eligible AP frequencies and selectable widths. HE/EHT width information is taken only from advertised AP interface types. `ACTIVATION_WIDTHS` is the release's activation policy, not a hardware model database. It keeps 6 GHz and wider modes out of activation until separately validated; existing regulatory restrictions, eligible channel blocks and verification of the effective AP remain in force. The inventory does not rescan or start a connection.
 
+## Saved services
+
+The desktop lists detected services first, followed by per-user named port sets, then **Custom ports…**. In the port editor, **Use these ports** changes only the current draft. **Save as service…** validates and saves the exact TCP/UDP pairs in `services.json` beside `profiles.json`, then selects the new entry. A name already in use is not overwritten. A connection profile stores a copy of the selected pairs, not a reference to the service catalog; it remains usable independently of the catalog. The privileged broker receives the existing `custom` request and enforces exactly the same policy as for manually entered ports. Saving or choosing a service never starts a link or opens a port.
+
 ## Adding a language
 
 The source language is English. Wrap application text in `tr('Select a channel')`. Use a complete sentence with named placeholders, e.g. `tr('Channel {number}', number=channel)`. Keep names, conversions and format specifications identical across languages. Do not interpolate before calling `tr`.

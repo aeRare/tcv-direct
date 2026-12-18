@@ -7,7 +7,7 @@ from PySide6 import QtCore as C
 from PySide6 import QtGui as G
 from PySide6 import QtWidgets as W
 
-from . import profiles
+from . import profiles, saved_services
 from .client import BusClient
 from .core import Request
 from .i18n import configure, tr
@@ -89,6 +89,7 @@ class Window(W.QMainWindow):
         self.tray = None
         self.exiting = False
         self.saved_profiles = {}
+        self.service_presets = {}
         self.custom = ()
         self.setWindowTitle("TCV Direct")
         self.resize(645, self.initial_height)
@@ -177,7 +178,7 @@ class Window(W.QMainWindow):
         service_layout.addWidget(self.edit_service)
         self.edit_service.clicked.connect(self.edit_ports)
         self.port.currentIndexChanged.connect(
-            lambda _: self.edit_service.setVisible(self.port.currentData() == "custom")
+            lambda _: self.edit_service.setVisible(self.custom_choice(self.port.currentData()))
         )
         self.edit_service.hide()
         radio_row = W.QWidget()
@@ -242,7 +243,7 @@ class Window(W.QMainWindow):
                 self.port,
                 service_row,
                 tr(
-                    "Choose the application that will receive connections on this PC. If there are several instances of the same service, identify yours by its base port. Use Custom only if you know the TCP/UDP ports your application needs."
+                    "Choose a detected service or a saved port set. Use Custom ports to enter exact TCP/UDP ports for this session or save them as a reusable service."
                 ),
             ),
         )
@@ -565,7 +566,14 @@ class Window(W.QMainWindow):
                     tr("Steam Remote Play / Steam Link · UDP 27031, 27036 · TCP 27036, 27037"),
                     "steam",
                 )
-            self.port.addItem(tr("Custom…"), "custom")
+            try:
+                self.service_presets = saved_services.load()
+            except (ValueError, OSError) as exc:
+                self.service_presets = {}
+                self.show_error(str(exc))
+            for name in sorted(self.service_presets, key=str.casefold):
+                self.add_service_preset_item(name)
+            self.port.addItem(tr("Custom ports…"), "custom")
             i = self.port.findData(port)
             if i >= 0:
                 self.port.setCurrentIndex(i)
@@ -731,7 +739,14 @@ class Window(W.QMainWindow):
         if choice is None:
             raise ValueError(tr("Select a service"))
 
-        service = "sunshine" if isinstance(choice, int) else choice
+        service = (
+            "sunshine"
+            if isinstance(choice, int)
+            else "custom"
+            if self.custom_choice(choice)
+            else choice
+        )
+        ports = self.ports_for_choice(choice)
         req = Request(
             self.interface.currentData() or "",
             self.ssid.text(),
@@ -741,7 +756,7 @@ class Window(W.QMainWindow):
             choice if service == "sunshine" else 0,
             self.dhcp.isChecked(),
             service,
-            self.custom if service == "custom" else (),
+            ports,
         )
         req.validate()
         return req
@@ -756,6 +771,25 @@ class Window(W.QMainWindow):
     def clear_error(self):
         self.error.clear()
         self.error.hide()
+
+    @staticmethod
+    def custom_choice(choice):
+        return isinstance(choice, str) and (choice == "custom" or choice.startswith("saved:"))
+
+    def ports_for_choice(self, choice):
+        if choice == "custom":
+            return self.custom
+        if self.custom_choice(choice):
+            return self.service_presets[choice.removeprefix("saved:")]
+        return ()
+
+    def add_service_preset_item(self, name, index=None):
+        if index is None:
+            index = self.port.count()
+        self.port.insertItem(index, tr("{name} (saved)", name=name), "saved:" + name)
+        self.port.setItemData(
+            index, ", ".join(self.service_presets[name]), C.Qt.ItemDataRole.ToolTipRole
+        )
 
     def service_selected(self, _index):
         if self.port.currentData() == "custom":
@@ -772,7 +806,7 @@ class Window(W.QMainWindow):
         )
         hint.setWordWrap(True)
         layout.addWidget(hint)
-        editor = W.QPlainTextEdit("\n".join(self.custom))
+        editor = W.QPlainTextEdit("\n".join(self.ports_for_choice(self.port.currentData())))
         editor.setAccessibleName(tr("TCP and UDP ports"))
         editor.setPlaceholderText("TCP/48984\nTCP/48989\nUDP 48998")
         editor.setTabChangesFocus(True)
@@ -787,17 +821,51 @@ class Window(W.QMainWindow):
         )
         layout.addWidget(buttons)
 
-        def save():
+        use = buttons.button(W.QDialogButtonBox.StandardButton.Save)
+        use.setText(tr("Use these ports"))
+        save_as = buttons.addButton(
+            tr("Save as service…"), W.QDialogButtonBox.ButtonRole.ActionRole
+        )
+
+        def parsed():
             try:
-                self.custom = parse_custom_text(editor.toPlainText())
+                return parse_custom_text(editor.toPlainText())
             except ValueError as exc:
                 message.setText(error_text(str(exc)))
                 editor.setFocus()
-                return
+                return None
+
+        def finish(choice):
+            self.port.setCurrentIndex(self.port.findData(choice))
             self.clear_error()
             sheet.accept()
 
-        buttons.accepted.connect(save)
+        def use_ports():
+            ports = parsed()
+            if ports is not None:
+                self.custom = ports
+                finish("custom")
+
+        def save_service():
+            ports = parsed()
+            if ports is None:
+                return
+            name, accepted = W.QInputDialog.getText(
+                sheet, tr("Save as service…"), tr("Service name:")
+            )
+            if not accepted:
+                return
+            try:
+                self.service_presets = saved_services.add(name, ports)
+            except (ValueError, OSError) as exc:
+                message.setText(error_text(str(exc)))
+                return
+            name = name.strip()
+            self.add_service_preset_item(name, self.port.findData("custom"))
+            finish("saved:" + name)
+
+        buttons.accepted.connect(use_ports)
+        save_as.clicked.connect(save_service)
         buttons.rejected.connect(sheet.reject)
         sheet.exec()
         sheet.deleteLater()

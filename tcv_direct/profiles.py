@@ -56,6 +56,12 @@ def put(label, request, path=None):
     request.validate()
     data = load(path)
     data[label] = asdict(request)
+    write_json(path, data)
+    return data
+
+
+def write_json(path, data):
+    """Atomically update a per-user configuration file."""
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with tempfile.NamedTemporaryFile(
         mode="w", dir=path.parent, delete=False, encoding="utf-8"
@@ -68,4 +74,3 @@ def put(label, request, path=None):
             tmp.replace(path)
         finally:
             tmp.unlink(missing_ok=True)
-    return data
