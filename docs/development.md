@@ -15,6 +15,8 @@ Start with [installation and operation](../INSTALL.md). [Session lifecycle](proc
 
 **Keep one network engine.** A display string must never identify a protocol, switch a firewall rule or determine session ownership. Do not write a password to a profile, log or process argument. Avoid translating JSON keys, command flags, protocol tokens, interface names and user-entered values.
 
+On startup, the desktop scans only an idle adapter. One set of neighbor observations ranks every supported band and width; changing width filters the channel menu from that result without rescanning. The menu shows `primary: other channels in the block`, while scan details list each block once per width. These are candidates, not proof of successful activation. A scan never selects or activates a link; **Select recommended** explicitly fills the editable fields.
+
 ## Adding a language
 
 The source language is English. Wrap application text in `tr('Select a channel')`. Use a complete sentence with named placeholders, e.g. `tr('Channel {number}', number=channel)`. Keep names, conversions and format specifications identical across languages. Do not interpolate before calling `tr`.

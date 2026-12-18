@@ -13,7 +13,7 @@ from tcv_direct.discovery import Listener
 from tcv_direct.i18n import configure, tr
 from tcv_direct.profiles import profile_path
 from tcv_direct.qt_window import HelpHint, Window
-from tcv_direct.radio import Candidate, Neighbor
+from tcv_direct.radio import Neighbor
 from tcv_direct.theme import apply_medianoche
 
 
@@ -38,12 +38,6 @@ class Radio:
     def scan_neighbors(self, iface):
         self.scans += 1
         return [Neighbor(5785, 90)]
-
-    def survey(self, *args):
-        return 2, [
-            Candidate(149, (149, 153, 157, 161), 0, 0, (149, 153, 157, 161)),
-            Candidate(36, (36, 40, 44, 48), 0.8, 2, (36, 40, 44, 48)),
-        ]
 
 
 class Client:
@@ -117,9 +111,16 @@ def check_window():
         for b in helps:
             app.sendEvent(b, QEnterEvent(QPointF(), QPointF(), QPointF()))
             assert " ".join(info.call_args.args[1].split()) == b.accessibleDescription()
-    assert w.details.isVisible() and w.details.toPlainText() == tr(
-        "No results yet. Press Scan channels."
-    )
+    assert w.details.isVisible() and w.host.scans == 1 and not w.client.active
+    assert all(f"5 GHz · {width} MHz" in w.details.toPlainText() for width in (20, 40, 80))
+    for width, example in ((20, "149"), (40, "149: 153"), (80, "149: 153 / 157 / 161")):
+        w.width.setCurrentText(str(width))
+        assert w.channel.itemText(w.channel.findData(149)) == example
+    assert w.host.scans == 1 and not w.channel.currentText()
+    index = w.channel.findData(153)
+    w.channel.setCurrentIndex(index)
+    w.channel.activated.emit(index)
+    assert w.channel.currentText() == "153"
     initial_height = w.height()
     form_size = w.network.size()
     w.show_error("Diagnostic detail " * 100)
@@ -170,17 +171,8 @@ def check_window():
     w.channel.setEditText("36")
     w.scan.click()
     idle()
-    assert "149" in w.summary.text() and w.channel.currentText() == "36"
-    assert (
-        tr(
-            "Block {block} · primaries {primaries} · index {score}",
-            block="149, 153, 157, 161",
-            primaries="149, 153, 157, 161",
-            score="0.000",
-        )
-        in w.details.toPlainText()
-        and w.height() == initial_height
-    )
+    assert w.channel.currentText() == "36" and w.host.scans == 2
+    assert "149 / 153 / 157 / 161" in w.details.toPlainText() and w.height() == initial_height
     w.band.setCurrentText("2.4")
     w.channel.setEditText("1")
     w.recommend_button.click()
@@ -190,7 +182,7 @@ def check_window():
         "40",
         "149",
     )
-    assert w.host.scans == 1 and not w.client.active and w.port.currentData() == 48989
+    assert w.host.scans == 3 and not w.client.active and w.port.currentData() == 48989
     assert not profile_path().exists()
     w.width.setCurrentText("80")
     w.channel.setEditText("36")

@@ -13,7 +13,7 @@ from .core import Request
 from .i18n import configure, tr
 from .language_picker import LanguagePicker
 from .linux import LinuxHost
-from .radio import parse_phy, recommend
+from .radio import parse_phy, rank, recommend
 from .services import parse_custom_text
 from .theme import apply_medianoche
 from .wifi_qr import matrix
@@ -139,6 +139,9 @@ class Window(W.QMainWindow):
         self.width = W.QComboBox()
         self.channel = W.QComboBox()
         self.channel.setEditable(True)
+        self.channel.setInsertPolicy(W.QComboBox.InsertPolicy.NoInsert)
+        self.channel.activated.connect(self.select_channel_candidate)
+        self.channel_plans = {}
         self.port = W.QComboBox()
         self.port.setSizeAdjustPolicy(
             W.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
@@ -315,7 +318,7 @@ class Window(W.QMainWindow):
         self.error.hide()
         layout.addWidget(self.error)
         scan_hint = tr(
-            "Block: channels occupied by the chosen width. Primaries: channels you can select within the block. Index: estimated relative overlap; lower is better. It does not measure actual airtime use."
+            "Each list shows the blocks for its band and width. In the channel menu, the number before the colon is the primary. Scan suggestions estimate overlap, not airtime or successful activation."
         )
         self.details = W.QPlainTextEdit()
         self.details.setReadOnly(True)
@@ -362,7 +365,7 @@ class Window(W.QMainWindow):
         self.timer.timeout.connect(self.poll)
         self.timer.start(3500)
         self.update_buttons()
-        C.QTimer.singleShot(0, self.inventory)
+        C.QTimer.singleShot(0, lambda: self.inventory(True))
 
     def inactive_join_hint(self):
         return tr("Activate the link to show the QR code and how to connect the client.")
@@ -528,8 +531,6 @@ class Window(W.QMainWindow):
 
     def inventory(self, scan=False, *, apply_recommendation=False):
         old = self.interface.currentData()
-        band = self.band.currentText()
-        width = self.width.currentText()
         port = self.port.currentData()
 
         def fetch():
@@ -540,31 +541,12 @@ class Window(W.QMainWindow):
                 if any(row[0] == old and row[2] for row in devices)
                 else next((row[0] for row in devices if row[2] and row[3]), None)
             )
-            selected = None
-            rows = None
-            if apply_recommendation:
-                if not iface:
-                    raise ValueError(tr("Select a free Wi-Fi adapter to look for recommendations"))
-                phy = self.host.phy(iface)
-                radio = self.host.radio_options(iface, phy=phy)
-                b, w, rows = recommend(parse_phy(phy), self.host.scan_neighbors(iface), radio[0])
-                selected = (b, w)
-            else:
-                radio = self.host.radio_options(iface) if iface else ({}, 0, 0)
-            if scan and iface and not apply_recommendation:
-                opts = radio[0]
-                b = (
-                    band
-                    if band in opts and opts[band]
-                    else next((k for k in ("5", "2.4") if opts.get(k)), "")
-                )
-                if b:
-                    w = int(width) if width.isdecimal() and int(width) in opts[b] else opts[b][-1]
-                    rows = self.host.survey(iface, b, w)[1]
-            return devices, listeners, iface, radio, rows, self.host.has_steam(), selected
+            free = any(dev == iface and idle for dev, _, _, idle in devices)
+            result = self.radio_inventory(iface, scan and free, apply_recommendation)
+            return devices, listeners, iface, result, self.host.has_steam()
 
         def loaded(data):
-            devices, listeners, iface, radio, rows, steam, selected = data
+            devices, listeners, iface, result, steam = data
             self.interface.blockSignals(True)
             self.interface.clear()
             for dev, product, ap, idle in devices:
@@ -589,15 +571,14 @@ class Window(W.QMainWindow):
                 self.port.setCurrentIndex(i)
             elif port is not None or len(listeners) + int(steam) != 1:
                 self.port.setCurrentIndex(-1)
-            self.set_radio(radio)
+            radio, plans, scanned, selected = result
+            self.load_radio_inventory(radio, plans, scanned)
             if selected:
                 b, w = selected
                 self.band.setCurrentText(b)
                 self.width.setCurrentText(str(w))
-            if rows is not None:
-                self.show_scan(rows)
             if selected:
-                channel = rows[0].channel
+                channel = plans[selected][0].channel
                 self.channel.setEditText(str(channel))
                 self.refresh_profiles(self.saved_profiles)
                 self.summary.setText(
@@ -610,15 +591,43 @@ class Window(W.QMainWindow):
                     + " "
                     + tr("Activate uses the values currently shown in Connection.")
                 )
-            if not scan:
-                self.poll()
+            self.poll()
 
         self.run(fetch, loaded)
+
+    def radio_inventory(self, iface, scan, apply_recommendation=False):
+        if apply_recommendation and not scan:
+            raise ValueError(tr("Select a free Wi-Fi adapter to look for recommendations"))
+        if not iface:
+            return ({}, 0, 0), {}, False, None
+        raw = self.host.phy(iface)
+        radio = self.host.radio_options(iface, phy=raw)
+        phy = parse_phy(raw)
+        neighbors = self.host.scan_neighbors(iface) if scan else []
+        plans = {
+            (band, width): rank(phy, neighbors, band, width)
+            for band, widths in radio[0].items()
+            for width in widths
+        }
+        selected = recommend(phy, neighbors, radio[0])[:2] if apply_recommendation else None
+        return radio, plans, scan, selected
+
+    def load_radio_inventory(self, radio, plans, scanned, _selected=None):
+        self.channel_plans = plans
+        self.set_radio(radio)
+        self.show_scan(plans, scanned)
 
     def capabilities(self):
         dev = self.interface.currentData()
         if dev:
-            self.run(lambda: self.host.radio_options(dev), self.set_radio)
+
+            def fetch():
+                free = any(
+                    name == dev and ap and idle for name, _, ap, idle in self.host.adapters()
+                )
+                return self.radio_inventory(dev, free)
+
+            self.run(fetch, lambda result: self.load_radio_inventory(*result))
 
     def set_radio(self, radio):
         self.options, six, usable = radio
@@ -649,32 +658,47 @@ class Window(W.QMainWindow):
     def channels(self):
         old = self.channel.currentText()
         self.channel.clear()
+        width = self.width.currentText()
+        if width.isdecimal():
+            for row in self.channel_plans.get((self.band.currentText(), int(width)), ()):
+                for primary in (row.channel, *(n for n in row.primaries if n != row.channel)):
+                    rest = " / ".join(str(n) for n in row.block if n != primary)
+                    self.channel.addItem(f"{primary}: {rest}" if rest else str(primary), primary)
         self.channel.setEditText(old)
 
-    def show_scan(self, rows):
-        old = self.channel.currentText()
-        self.channel.clear()
-        self.channel.addItems(list(dict.fromkeys(str(n) for row in rows for n in row.primaries)))
-        self.channel.setEditText(old)
-        if rows and any(r.visible for r in rows):
-            reason = tr(
-                "Recommended: channel {channel} · lowest estimated overlap. Does not measure occupancy.",
-                channel=rows[0].channel,
-            )
-        else:
-            reason = tr("No recommendation from signals; choose an available channel.")
-        self.summary.setText(reason)
-        self.details.setPlainText(
-            "\n".join(
-                tr(
-                    "Block {block} · primaries {primaries} · index {score}",
-                    block=", ".join(map(str, r.block)),
-                    primaries=", ".join(map(str, r.primaries)),
-                    score=f"{r.score:.3f}",
-                )
-                for r in rows
-            )
+    def select_channel_candidate(self, index):
+        primary = self.channel.itemData(index)
+        if primary is not None:
+            self.channel.setEditText(str(primary))
+
+    def show_scan(self, plans, scanned):
+        self.summary.setText(
+            tr("Scan complete. Candidates are verified only when you activate the link.")
+            if scanned
+            else tr("No live scan. Listed candidates are based on radio capabilities only.")
         )
+        sections = []
+        for (band, width), rows in plans.items():
+            if not rows:
+                continue
+            section = [f"{band} GHz · {width} MHz"]
+            for row in rows:
+                block = " / ".join(map(str, row.block))
+                primaries = ", ".join(map(str, row.primaries))
+                section.append(
+                    tr(
+                        "Block {block} · primaries {primaries} · suggested {primary}",
+                        block=block,
+                        primaries=primaries,
+                        primary=row.channel,
+                    )
+                    if scanned
+                    else tr(
+                        "Block {block} · primaries {primaries}", block=block, primaries=primaries
+                    )
+                )
+            sections.append("\n".join(section))
+        self.details.setPlainText("\n\n".join(sections))
 
     def request_from_form(self):
         choice = self.port.currentData()
@@ -938,7 +962,10 @@ class Window(W.QMainWindow):
             self.summary.setText(tr("Could not load profile: {error}", error=exc))
             return
 
-        def apply(radio):
+        same_adapter = self.interface.currentData() == req.interface
+
+        def apply(result):
+            radio, plans, scanned, _ = result
             if req.width not in radio[0].get(req.band, ()):
                 self.refresh_profiles(self.saved_profiles)
                 self.open_window()
@@ -947,7 +974,10 @@ class Window(W.QMainWindow):
             self.interface.blockSignals(True)
             self.interface.setCurrentIndex(index)
             self.interface.blockSignals(False)
-            self.set_radio(radio)
+            if same_adapter:
+                self.set_radio(radio)
+            else:
+                self.load_radio_inventory(radio, plans, scanned)
             self.band.setCurrentText(req.band)
             self.width.setCurrentText(str(req.width))
             self.channel.setEditText(str(req.channel))
@@ -970,7 +1000,7 @@ class Window(W.QMainWindow):
                     )
                 )
 
-        self.run(lambda: self.host.radio_options(req.interface), apply)
+        self.run(lambda: self.radio_inventory(req.interface, False), apply)
 
     def save_current_profile(self):
         try:
