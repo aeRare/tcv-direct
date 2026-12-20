@@ -1,6 +1,6 @@
 # TCV Direct
 
-TCV Direct creates a temporary, dedicated Wi-Fi access point on one Linux Wi-Fi radio so a tablet or headset can connect directly to a PC for local game streaming. It targets Sunshine/Apollo with Artemis, Steam Remote Play with Steam Link, and explicit custom TCP/UDP ports.
+TCV stands for *Terminal de Cómputo Virtual* (Virtual Computing Terminal). TCV Direct creates a temporary, dedicated Wi-Fi access point on a Linux host for local streaming. It supports Sunshine/Apollo, Steam Remote Play, and explicit custom TCP/UDP ports.
 
 This is TCV Direct 0.2.0 Beta 1 for private testing, packaged as `tcv-direct-0.2.0-0.30.beta1.noarch.rpm`. It is not a public release and does not deploy or publish anything.
 
@@ -175,4 +175,10 @@ Useful status fields: `active`, `ap`, `ssid`, `interface`, `channel`, `frequency
 
 ## Development and design
 
-See the [development guide](docs/development.md), [session lifecycle](docs/process.svg), [dependency map](docs/dependencies.svg), [dependency inventory](docs/dependencies.md) and [release preparation checklist](docs/release-preparation.md). `design/ventanas.html` is an interactive mockup only. The RPM license identifier is a private-preview placeholder; no public distribution license has been selected. AI assisted the implementation and documentation; automated checks and on-device acceptance are reported separately.
+See the [development guide](docs/development.md), [session lifecycle](docs/process.svg), [dependency map](docs/dependencies.svg), [dependency inventory](docs/dependencies.md) and [release preparation checklist](docs/release-preparation.md). `design/ventanas.html` is an interactive mockup only.
+
+## License and development disclosure
+
+TCV Direct is licensed under [GNU GPL version 3 only](LICENSE) (`GPL-3.0-only`). See [NOTICE](NOTICE) for copyright and project attribution. Independently installed dependencies retain their own licenses. The software is provided without warranty as described in the license.
+
+TCV Direct is a personal project directed and managed by ae.Rare. Most of the code was generated with GPT and DeepSeek through the Pneuma agent running on Hermes Agent. AI tools also assisted with tests and documentation. Automated checks and on-device acceptance are reported separately in the release notes.
