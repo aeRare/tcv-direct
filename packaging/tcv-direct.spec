@@ -2,7 +2,7 @@ Name: tcv-direct
 Version: 0.2.0
 Release: 0.30.beta1%{?dist}
 Summary: Dedicated Wi-Fi link for local TCV streaming
-License: LicenseRef-TCV-Direct-Private-Preview
+License: GPL-3.0-only
 Source0: %{name}-%{version}.tar.gz
 BuildArch: noarch
 Requires: python3, python3-dbus, python3-gobject, python3-pyside6, python3-qrcode
@@ -58,6 +58,7 @@ fi
 /usr/bin/systemctl daemon-reload >/dev/null 2>&1 || :
 
 %files
+%license LICENSE NOTICE
 %doc README.md INSTALL.md docs
 /usr/bin/tcv-direct
 /usr/bin/tcv-direct-desktop

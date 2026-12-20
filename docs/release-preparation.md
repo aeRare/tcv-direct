@@ -7,7 +7,7 @@ The `0.2.0b1` private beta is based on the `0.2.0a29` runtime. See [Beta 1 relea
 1. Review the exact source revision, including the README, installation guide and dependency inventory. Check that credentials, Wi-Fi QR screenshots, local configuration, logs and generated packages are outside the export. Review reachable history and author metadata separately before any public push.
 2. Run `python3 -m unittest discover -s tests`, `python3 tools/check_locales.py`, and the Qt smoke tests described in the [development guide](development.md). Build the RPM from the reviewed revision as described in the [installation guide](../INSTALL.md). Inspect its files and dependencies and record its checksum and signature status separately.
 3. On the target machine, verify AP startup at the effective channel and width, QR association, DHCP, streaming, reconnection and Stop cleanup without affecting Ethernet. Report automated checks separately from target acceptance. Leave additional adapters and 6 GHz unverified until tested; 6 GHz is inventory-only in this beta.
-4. Before public distribution, decide the project license and attribution, review the rights to distribute the assets, and align the RPM metadata with the chosen license. The current private-preview identifier does not make that decision.
+4. Before public distribution, verify the exact release includes `LICENSE`, `NOTICE` and matching GPL-3.0-only package metadata. Keep the private Beta 1 tag and binary unchanged. Build the public RPM from a new reviewed tag and offer the corresponding source, including build and packaging files, alongside it.
 
 ## Recommended repository workflow
 
