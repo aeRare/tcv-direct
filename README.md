@@ -2,7 +2,7 @@
 
 TCV stands for *Terminal de Cómputo Virtual* (Virtual Computing Terminal). TCV Direct creates a temporary, dedicated Wi-Fi access point on a Linux host for local streaming. It supports Sunshine/Apollo, Steam Remote Play, and explicit custom TCP/UDP ports.
 
-This is TCV Direct 0.2.0 Beta 1 for private testing, packaged as `tcv-direct-0.2.0-0.30.beta1.noarch.rpm`. It is not a public release and does not deploy or publish anything.
+This is TCV Direct 0.2.0 Beta 2 for private testing, packaged as `tcv-direct-0.2.0-0.31.beta2.noarch.rpm`. It is not a public release and does not deploy or publish anything.
 
 - Session lifecycle and component boundary: [docs/process.svg](docs/process.svg)
 - Runtime dependencies and what to measure: [dependency map](docs/dependencies.svg) and [inventory](docs/dependencies.md)
