@@ -1,6 +1,6 @@
 # TCV Direct · Dependency inventory
 
-Source snapshot: preview 0.25, commit `a44fe4c`. See [runtime dependency map](dependencies.svg) and [session lifecycle](process.svg). This is a source and RPM manifest review, not a complete transitive SBOM or a performance benchmark.
+See [runtime dependency map](dependencies.svg) and [session lifecycle](process.svg). This is a source and RPM manifest review, not a complete transitive SBOM or a performance benchmark.
 
 | Technology | Who uses it and why | Scope |
 |---|---|---|
@@ -15,7 +15,7 @@ Source snapshot: preview 0.25, commit `a44fe4c`. See [runtime dependency map](de
 | firewalld / `firewall-cmd` | Temporary DHCP and streaming allowances, zone and rule checks | Host runtime |
 | nftables / `nft` | Session-scoped forwarding guard when DHCP is enabled or a non-Sunshine preset requires it | Conditional execution |
 | `dnsmasq` | Local-only DHCP when requested; no shared Internet | Conditional execution |
-| Wi-Fi backend, kernel, driver and radio | Actual AP capability and channel negotiation; `wpa_supplicant` observed on MEI | Platform, mediated by NetworkManager |
+| Wi-Fi backend, kernel, driver and radio | Actual AP capability and channel negotiation; Wi-Fi backend varies by host | Platform, mediated by NetworkManager |
 | Sunshine / Apollo or Steam; Artemis / Steam Link | External producer and consumer; not imported or required by the RPM | User's streaming workflow |
 | setuptools / rpmbuild | Build and package distribution | Not streaming runtime |
 
