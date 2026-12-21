@@ -1,17 +1,30 @@
 # Release preparation
 
-The `0.2.0b1` private beta is based on the `0.2.0a29` runtime. See [Beta 1 release notes](release-notes/0.2.0b1.md) for scope and known limits. Keep maintainer and publication decisions separate from the application's runtime configuration.
+GitHub (`aeRare/tcv-direct`) is authoritative for pull requests, `main`,
+release tags and downloads. Submit changes through a GitHub pull request;
+see [CONTRIBUTING.md](../CONTRIBUTING.md). The Forgejo mirror pulls Git refs.
+It does not replicate reviews, discussions, settings or release attachments.
 
 ## Prepare a candidate
 
-1. Review the exact source revision, including the README, installation guide and dependency inventory. Check that credentials, Wi-Fi QR screenshots, local configuration, logs and generated packages are outside the export. Review reachable history and author metadata separately before any public push.
-2. Run `python3 -m unittest discover -s tests`, `python3 tools/check_locales.py`, and the Qt smoke tests described in the [development guide](development.md). Build the RPM from the reviewed revision as described in the [installation guide](../INSTALL.md). Inspect its files and dependencies and record its checksum and signature status separately.
-3. On the target machine, verify AP startup at the effective channel and width, QR association, DHCP, streaming, reconnection and Stop cleanup without affecting Ethernet. Report automated checks separately from target acceptance. Leave additional adapters and 6 GHz unverified until tested; 6 GHz is inventory-only in this beta.
-4. Before public distribution, verify the exact release includes `LICENSE`, `NOTICE` and matching GPL-3.0-only package metadata. Keep the private Beta 1 tag and binary unchanged. Build the public RPM from a new reviewed tag and offer the corresponding source, including build and packaging files, alongside it.
-
-## Recommended repository workflow
-
-- Keep Forgejo as the canonical repository. For the first import, use an empty private destination and verify the published ref against the reviewed commit. Work in branches and review changes before merging to `main`.
-- Start with a separate cloud remote and publish only the reviewed branch or release tag you intend to share. Do not send every local ref. Keep the installable RPM and checksums as release assets rather than ordinary Git commits.
-- For continuous sync, configure a one-way Forgejo push mirror to a dedicated cloud copy after agreeing on visibility, branch scope and credentials. Forgejo documents that the mirror force-pushes: do not edit mirrored branches on the destination. Verify exact commit IDs at both ends after the first sync.
-- A Git mirror transfers Git history and refs, not issues, pull requests, release attachments or platform settings. Decide where collaboration happens; changes accepted from the cloud should first be integrated into the canonical branch before syncing it back. Keep backups independent of a live mirror.
+1. Pin the exact revision. Review the source and all history reachable from
+   the branches and tags to be published, including commit metadata. Keep
+   credentials, pairing data, private configuration, raw logs and generated
+   packages out of Git. Also review release assets and discussion content.
+2. Run the unit, localization and Qt checks in the [development guide](development.md).
+   On the target, verify effective AP settings, QR association, DHCP, streaming,
+   reconnect and Stop cleanup with the default route preserved. Record hardware
+   tested and limits separately from automated checks.
+3. Check `LICENSE`, `NOTICE`, Python version, RPM version and release, and the
+   RPM description. Build using the spec and source from the same revision;
+   see [INSTALL.md](../INSTALL.md). Review the RPM contents, dependencies,
+   digest and signature status. Include the corresponding source with the
+   binary, including the packaging and build files.
+4. Tag the exact built revision. Create a GitHub release from that tag and
+   mark beta releases as pre-releases. Attach the RPM, corresponding source
+   archive and `SHA256SUMS`. Download those assets and validate the downloaded
+   files against the locally verified manifest. Do not substitute GitHub's
+   generated source archives for the verified build input.
+5. Do not move a release tag or replace its binary with a rebuild from a
+   different revision. Publish fixes under a new version. See the historical
+   [Beta 1](release-notes/0.2.0b1.md) and [Beta 2](release-notes/0.2.0b2.md) notes.

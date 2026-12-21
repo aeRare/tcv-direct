@@ -1,6 +1,6 @@
 Name: tcv-direct
 Version: 0.2.0
-Release: 0.31.beta2%{?dist}
+Release: 0.32.beta3%{?dist}
 Summary: Dedicated Wi-Fi link for local TCV streaming
 License: GPL-3.0-only
 Source0: %{name}-%{version}.tar.gz
@@ -12,7 +12,8 @@ Requires(preun): systemd
 Requires(postun): systemd
 
 %description
-Private beta 1 of TCV Direct with a Qt desktop, CLI and narrowly scoped local D-Bus service.
+TCV Direct creates a temporary Wi-Fi access point for local streaming. It
+includes a Qt desktop, CLI and a narrowly scoped local D-Bus service.
 
 %prep
 %setup -q
