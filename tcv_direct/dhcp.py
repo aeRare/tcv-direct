@@ -1,8 +1,8 @@
-"""Single-client, interface-scoped DHCP and a per-session forwarding guard."""
+"""Interface-scoped DHCP and a per-session forwarding guard."""
 
 from uuid import UUID
 
-from .core import CLIENT
+from .core import DHCP_CLIENTS
 
 
 def session_name(uuid: str) -> str:
@@ -31,7 +31,7 @@ def dnsmasq_args(req):
         "--bind-interfaces",
         "--leasefile-ro",
         "--dhcp-broadcast",
-        f"--dhcp-range={CLIENT},{CLIENT},255.255.255.0,1h",
+        f"--dhcp-range={DHCP_CLIENTS[0]},{DHCP_CLIENTS[-1]},255.255.255.0,1h",
         "--dhcp-option=3",
         "--dhcp-option=6",
     ]

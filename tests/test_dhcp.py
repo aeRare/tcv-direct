@@ -1,4 +1,6 @@
+import re
 import unittest
+from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -33,7 +35,7 @@ class DhcpHost(Host):
 
 
 class DhcpTest(unittest.TestCase):
-    def test_wires_scoped_single_address_dhcp_without_dns_or_gateway(self):
+    def test_wires_scoped_dhcp_without_dns_or_gateway(self):
         req = Request("wlp4s0", "TCV", "5", 36, 80, 48989, True)
         cmd = dnsmasq_args(req)
         for option in (
@@ -42,13 +44,33 @@ class DhcpTest(unittest.TestCase):
             "--interface=wlp4s0",
             "--dhcp-option=3",
             "--dhcp-option=6",
-            "--dhcp-range=10.77.77.2,10.77.77.2,255.255.255.0,1h",
         ):
             self.assertIn(option, cmd)
         self.assertIn('port="67"', rules_for(req)[-1])
         text = isolation_rules(req, "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa")
         self.assertIn('iifname "wlp4s0" drop', text)
         self.assertIn('oifname "wlp4s0" drop', text)
+
+    def test_dhcp_pool_matches_streaming_firewall_for_all_services(self):
+        for service, port, ports in (
+            ("sunshine", 48989, ()),
+            ("steam", 0, ()),
+            ("custom", 0, ("tcp/8001",)),
+        ):
+            with self.subTest(service=service):
+                req = Request("wlp4s0", "TCV", "5", 36, 80, port, True, service, ports)
+                option = next(a for a in dnsmasq_args(req) if a.startswith("--dhcp-range="))
+                start, end, _, _ = option.split("=", 1)[1].split(",")
+                pool = set(range(int(IPv4Address(start)), int(IPv4Address(end)) + 1))
+                self.assertGreaterEqual(len(pool), 2)
+                self.assertEqual(pool, {int(ip) for ip in IPv4Network("10.77.77.16/29")})
+                rules = rules_for(req)
+                self.assertEqual(len(rules), {"sunshine": 5, "steam": 7, "custom": 2}[service])
+                for rule in rules[:-1]:
+                    source = re.search(r'source address="([^"]+)"', rule)
+                    if source is None:
+                        self.fail(f"Missing source restriction: {rule}")
+                    self.assertEqual({int(ip) for ip in IPv4Network(source.group(1))}, pool)
 
     def test_dhcp_failure_cleans_guard_last(self):
         req = Request("wlp4s0", "TCV", "5", 36, 80, 48989, True)
