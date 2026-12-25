@@ -6,6 +6,7 @@ import os
 import re
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
+from ipaddress import IPv4Network
 from pathlib import Path
 from uuid import uuid4
 
@@ -15,6 +16,8 @@ from .services import STEAM_PORTS, custom_ports
 
 GATEWAY = "10.77.77.1"
 CLIENT = "10.77.77.2"
+# Allowed DHCP source addresses, not the interface netmask (which remains /24).
+DHCP_CLIENTS = IPv4Network("10.77.77.16/29")
 INTERFACE_RE = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}")
 
 
@@ -110,6 +113,7 @@ def profile_args(req, uuid):
 
 def rules_for(req):
     p = req.port
+    source = str(DHCP_CLIENTS) if req.dhcp else f"{CLIENT}/32"
     entries = (
         (f"tcp/{p - 5}", f"tcp/{p}", f"tcp/{p + 21}", f"udp/{p + 9}-{p + 11}")
         if req.service == "sunshine"
@@ -119,7 +123,7 @@ def rules_for(req):
     def rule(entry, destination):
         proto, port = entry.split("/")
         return (
-            f'rule family="ipv4" source address="{CLIENT}/32" '
+            f'rule family="ipv4" source address="{source}" '
             f'destination address="{destination}/32" port port="{port}" '
             f'protocol="{proto}" accept'
         )
