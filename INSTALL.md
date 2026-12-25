@@ -38,10 +38,10 @@ The RPM refuses installation or removal while `/run/tcv-direct/session.json` is 
 
 ### 2. Install the RPM
 
-On the target Linux host, put the RPM, corresponding source archive and `SHA256SUMS` from the same release in a directory of their own. Verify the checksums before installing. The following example uses the Beta 3 filename; use the exact filename listed for your release:
+On the target Linux host, put the RPM, corresponding source archive and `SHA256SUMS` from the same release in a directory of their own. Verify the checksums before installing. The following example uses the Beta 4 filename; use the exact filename listed for your release:
 
 ```sh
-sha256sum -c SHA256SUMS && sudo dnf install ./tcv-direct-0.2.0-0.32.beta3.noarch.rpm
+sha256sum -c SHA256SUMS && sudo dnf install ./tcv-direct-0.2.0-0.33.beta4.noarch.rpm
 ```
 
 Matching checksums detect a mismatch with the downloaded manifest; they do not authenticate the publisher. Do not change system-wide signature policy. Installation registers the systemd unit, D-Bus activation/policy, desktop launcher and icon, and the three commands `tcv-direct`, `tcv-direct-desktop` and `tcv-direct-enroll`. The service is D-Bus activated; no manual enable step is required for normal use.
@@ -130,8 +130,8 @@ Build releases from the exact reviewed commit, using both the source archive and
 Verify the built package:
 
 ```sh
-rpm -qpl ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.32.beta3*.noarch.rpm
-rpm -qpR ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.32.beta3*.noarch.rpm
+rpm -qpl ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.33.beta4*.noarch.rpm
+rpm -qpR ~/rpmbuild/RPMS/noarch/tcv-direct-0.2.0-0.33.beta4*.noarch.rpm
 ```
 
 Inspect payload paths and runtime requirements on the destination host. Verify package digests and record signature status separately. Before packaging, run the checks in [docs/development.md](docs/development.md) from a fresh checkout or extracted source archive, including the unit suite and offscreen Qt smoke tests.
